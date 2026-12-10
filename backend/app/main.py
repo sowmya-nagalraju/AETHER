@@ -22,6 +22,8 @@ from app.api.routes.environment_resources import (
 from app.api.routes.simulations import router as simulation_router
 from app.api.routes.experiments import router as experiment_router
 from app.api.routes.agents import router as agent_router
+from app.api.routes.teams import router as team_router
+
 trusted_origins = [
     origin.strip()
     for origin in settings.TRUSTED_ORIGINS.split(",")
@@ -98,6 +100,7 @@ app.include_router(environment_resource_router)
 app.include_router(simulation_router)
 app.include_router(experiment_router)
 app.include_router(agent_router)
+app.include_router(team_router)
 @app.get("/health", tags=["Health"])
 def health_check():
     return {

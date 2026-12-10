@@ -1,3 +1,4 @@
+
 from datetime import datetime
 
 from sqlalchemy import (
@@ -39,6 +40,16 @@ class Workspace(Base):
             ondelete="RESTRICT",
         ),
         nullable=False,
+        index=True,
+    )
+
+    team_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "teams.id",
+            name="fk_workspaces_team_id_teams",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
         index=True,
     )
 
