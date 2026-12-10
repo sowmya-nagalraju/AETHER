@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import (
     BaseModel,
     ConfigDict,
+    EmailStr,
     StringConstraints,
 )
 
@@ -43,3 +44,25 @@ class TeamResponse(BaseModel):
     is_archived: bool
     created_at: datetime
     updated_at: datetime
+
+
+class TeamInvitationCreate(BaseModel):
+    email: EmailStr
+
+
+class TeamInvitationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    team_id: int
+    email: EmailStr
+    status: str
+    expires_at: datetime
+    accepted_at: datetime | None
+    revoked_at: datetime | None
+    created_at: datetime
+
+
+class TeamInvitationCreatedResponse(TeamInvitationResponse):
+    # Returned only when an invitation is first created.
+    token: str
