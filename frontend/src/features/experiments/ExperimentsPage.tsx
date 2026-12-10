@@ -597,8 +597,17 @@ function StrategyProposalCard({
   )
 }
 
-export default function ExperimentsPage() {
+interface ExperimentsPageProps {
+  initialExperimentId?: number | null
+  initialRunId?: number | null
+}
+
+export default function ExperimentsPage({
+  initialExperimentId = null,
+  initialRunId = null,
+}: ExperimentsPageProps) {
   const executionInProgressRef = useRef(false)
+
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [environments, setEnvironments] = useState<Environment[]>([])
   const [versions, setVersions] = useState<EnvironmentVersion[]>([])
@@ -860,7 +869,7 @@ export default function ExperimentsPage() {
       setProposals([])
       setEvaluation(null)
       setEvaluationError('')
-      setIsEvaluationLoading(true)
+      setIsEvaluationLoading(false)
       setSelectedExperiment(details)
       setSelectedRunId(null)
       setExperimentName('')
@@ -890,6 +899,7 @@ export default function ExperimentsPage() {
 
     try {
       const details = await getExperiment(experiment.id)
+
       setEvaluation(null)
       setEvaluationError('')
       setIsEvaluationLoading(true)
@@ -904,6 +914,59 @@ export default function ExperimentsPage() {
       setIsDetailLoading(false)
     }
   }
+
+  useEffect(() => {
+    const experimentId = initialExperimentId
+
+    if (experimentId === null) return
+
+    let active = true
+
+    async function openInitialExperiment() {
+      setSelectedExperiment(null)
+      setSelectedRunId(null)
+      setProposals([])
+      setEvaluation(null)
+      setEvaluationError('')
+      setIsEvaluationLoading(true)
+      setPageError('')
+      setNotice('')
+      setIsDetailLoading(true)
+
+      try {
+        const details = await getExperiment(experimentId!)
+
+        if (!active) return
+
+        setSelectedExperiment(details)
+
+        const requestedRun =
+          initialRunId === null
+            ? null
+            : details.runs.find((run) => run.id === initialRunId)
+
+        setSelectedRunId(requestedRun?.id ?? null)
+      } catch (error) {
+        if (active) {
+          setPageError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to open the selected experiment.',
+          )
+        }
+      } finally {
+        if (active) {
+          setIsDetailLoading(false)
+        }
+      }
+    }
+
+    void openInitialExperiment()
+
+    return () => {
+      active = false
+    }
+  }, [initialExperimentId, initialRunId])
 
   async function handleGenerateProposals(
     event: React.FormEvent<HTMLFormElement>,
@@ -995,7 +1058,13 @@ export default function ExperimentsPage() {
   async function handleRunApprovedProposal(
     proposal: StrategyProposalResponse,
   ) {
-    if (!selectedExperiment || proposal.status !== 'approved' || executionInProgressRef.current) return
+    if (
+      !selectedExperiment ||
+      proposal.status !== 'approved' ||
+      executionInProgressRef.current
+    ) {
+      return
+    }
 
     executionInProgressRef.current = true
     setRunningProposalId(proposal.id)
@@ -1464,7 +1533,9 @@ export default function ExperimentsPage() {
                                 ? 'experiment-run-item-active'
                                 : ''
                             }`}
-                            onClick={() => setSelectedRunId(run.id)}
+                            onClick={() => {
+                              setSelectedRunId(run.id)
+                            }}
                           >
                             <span>
                               <strong>Run #{run.run_number}</strong>

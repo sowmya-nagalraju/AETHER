@@ -12,6 +12,8 @@ import './App.css'
 import WorldModelPage from './features/world-model/WorldModelPage'
 import ExperimentsPage from './features/experiments/ExperimentsPage'
 import AgentsPage from './features/agents/AgentsPage'
+import HistoryPage from './features/history/HistoryPage'
+
 type Section =
   | 'Overview'
   | 'Workspaces'
@@ -109,6 +111,10 @@ function Dashboard() {
   const { user, logout } = useAuth()
 
   const [activeSection, setActiveSection] = useState<Section>('Overview')
+  const [requestedExperimentId, setRequestedExperimentId] =
+  useState<number | null>(null)
+  const [requestedRunId, setRequestedRunId] =
+  useState<number | null>(null)
   const [worldModelContext, setWorldModelContext] = useState<{
   environment: Environment
   version: EnvironmentVersion
@@ -483,9 +489,20 @@ function Dashboard() {
     </section>
   )
 ) : activeSection === 'Experiments' ? (
-  <ExperimentsPage />
+  <ExperimentsPage
+    initialExperimentId={requestedExperimentId}
+    initialRunId={requestedRunId}
+  />
 ) : activeSection === 'Agents' ? (
   <AgentsPage />
+) : activeSection === 'History' ? (
+  <HistoryPage
+    onOpenExperiment={(experimentId, runId) => {
+      setRequestedExperimentId(experimentId)
+      setRequestedRunId(runId)
+      selectSection('Experiments')
+    }}
+  />
 ) : activeSection === 'Overview' ? (
             <>
               <section className="welcome-banner">
