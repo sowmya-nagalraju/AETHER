@@ -17,9 +17,13 @@ def create_workspace(
         owner_id=owner_id,
     )
 
-    db.add(workspace)
-    db.commit()
-    db.refresh(workspace)
+    try:
+        db.add(workspace)
+        db.commit()
+        db.refresh(workspace)
+    except Exception:
+        db.rollback()
+        raise
 
     return workspace
 
@@ -56,27 +60,57 @@ def get_workspace(
 
 def update_workspace(
     db: Session,
-    workspace: Workspace,
+    owner_id: int,
+    workspace_id: int,
     workspace_data: WorkspaceUpdate,
-) -> Workspace:
-    update_data = workspace_data.model_dump(exclude_unset=True)
+) -> Workspace | None:
+    workspace = get_workspace(
+        db,
+        owner_id,
+        workspace_id,
+    )
+
+    if workspace is None:
+        return None
+
+    update_data = workspace_data.model_dump(
+        exclude_unset=True,
+    )
 
     for field, value in update_data.items():
         setattr(workspace, field, value)
 
-    db.commit()
-    db.refresh(workspace)
+    try:
+        db.commit()
+        db.refresh(workspace)
+    except Exception:
+        db.rollback()
+        raise
 
     return workspace
 
 
 def archive_workspace(
     db: Session,
-    workspace: Workspace,
-) -> Workspace:
+    owner_id: int,
+    workspace_id: int,
+) -> Workspace | None:
+    workspace = get_workspace(
+        db,
+        owner_id,
+        workspace_id,
+    )
+
+    if workspace is None:
+        return None
+
     workspace.is_archived = True
 
-    db.commit()
-    db.refresh(workspace)
+    try:
+        db.commit()
+        db.refresh(workspace)
+    except Exception:
+        db.rollback()
+        raise
 
     return workspace

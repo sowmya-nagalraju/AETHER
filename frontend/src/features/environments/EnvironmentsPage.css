@@ -1,0 +1,452 @@
+.environments-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.environments-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.environments-toolbar h2 {
+  margin: 8px 0 6px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+}
+
+.environments-toolbar p {
+  margin: 0;
+  color: #7b8798;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.environments-toolbar .primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.environment-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 22px;
+}
+
+.environment-context-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.environment-context-copy strong {
+  color: #17243a;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.environment-context-copy > span:last-child {
+  color: #8290a2;
+  font-size: 12px;
+}
+
+.environment-workspace-select {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(100%, 280px);
+}
+
+.environment-workspace-select label,
+.environment-modal form > label,
+.environment-json-heading label {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.environment-workspace-select select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #26354b;
+  font: inherit;
+  font-size: 13px;
+}
+
+.environment-workspace-select select:focus,
+.environment-modal input:focus,
+.environment-modal textarea:focus {
+  outline: 2px solid rgba(20, 184, 166, 0.22);
+  border-color: #14a99a;
+}
+
+.environment-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.environment-list-section {
+  min-width: 0;
+}
+
+.environment-list-heading,
+.environment-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.environment-list-heading h3,
+.environment-history-heading h4 {
+  margin: 0;
+  color: #26354b;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.environment-list-heading p,
+.environment-history-heading p {
+  margin: 5px 0 0;
+  color: #8793a3;
+  font-size: 11px;
+}
+
+.environment-list-heading > span,
+.environment-history-heading > span {
+  color: #7b8798;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.environment-card-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.environment-card {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e6ebf1;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.environment-card-selected {
+  border-color: #48b9ad;
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.08);
+}
+
+.environment-card-top,
+.environment-details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.environment-card-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  border-radius: 10px;
+  background: #e9f7f5;
+  color: #168f84;
+  font-size: 22px;
+}
+
+.environment-card h3 {
+  margin: 15px 0 6px;
+  color: #26354b;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.environment-card > p {
+  min-height: 38px;
+  margin: 0;
+  color: #8290a2;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.environment-card-meta {
+  margin-top: 13px;
+  color: #96a0ae;
+  font-size: 10px;
+}
+
+.environment-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid #edf0f4;
+}
+
+.environment-card-actions button {
+  font: inherit;
+  font-size: 11px;
+}
+
+.environment-details-panel {
+  position: sticky;
+  top: 20px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.environment-details-panel > h3 {
+  margin: 17px 0 7px;
+  color: #26354b;
+  font-size: 17px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.environment-detail-description {
+  margin: 0;
+  color: #8290a2;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.environment-history-heading {
+  margin: 17px 0 13px;
+}
+
+.environment-version-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.environment-version-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.environment-version-marker {
+  display: grid;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 8px;
+  background: #edf7f6;
+  color: #168f84;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.environment-version-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.environment-version-copy strong {
+  color: #344256;
+  font-size: 11px;
+}
+
+.environment-version-copy span,
+.environment-version-copy time {
+  color: #8793a3;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.environment-history-empty {
+  color: #8793a3;
+  font-size: 12px;
+}
+
+.environment-edit-button {
+  width: 100%;
+  margin-top: 17px;
+}
+
+.environment-details-empty {
+  padding: 25px 4px;
+}
+
+.environment-details-empty h3 {
+  margin: 14px 0 7px;
+  color: #344256;
+  font-size: 15px;
+}
+
+.environment-details-empty p {
+  margin: 0;
+  color: #8793a3;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.environment-empty-symbol {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  place-items: center;
+  border-radius: 14px;
+  background: #e9f7f5;
+  color: #168f84;
+  font-size: 26px;
+}
+
+.environment-no-results {
+  padding-top: 40px;
+  padding-bottom: 40px;
+}
+
+.environment-modal {
+  width: min(100% - 32px, 620px);
+  max-height: min(88vh, 820px);
+  overflow-y: auto;
+}
+
+.environment-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.environment-modal form > label:not(:first-child) {
+  margin-top: 7px;
+}
+
+.environment-modal form > label span {
+  color: #96a0ae;
+  font-weight: 400;
+}
+
+.environment-modal input,
+.environment-modal textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #26354b;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.environment-json-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.environment-json-heading > span {
+  color: #96a0ae;
+  font-size: 10px;
+}
+
+.environment-modal .environment-json-editor {
+  min-height: 190px;
+  background: #101b2d;
+  border-color: #26364d;
+  color: #d6e6f5;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.environment-modal .environment-json-editor:focus {
+  border-color: #14a99a;
+  outline-color: rgba(20, 184, 166, 0.18);
+}
+
+.environment-json-help {
+  margin: 0;
+  color: #8793a3;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1050px) {
+  .environment-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .environment-details-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 650px) {
+  .environments-toolbar,
+  .environment-context {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .environments-toolbar > button {
+    align-self: flex-start;
+  }
+
+  .environment-workspace-select {
+    width: 100%;
+  }
+
+  .environment-card-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .environment-card-actions {
+    gap: 6px;
+  }
+
+  .environment-json-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .environment-card {
+    transition: none;
+  }
+}
+.environment-world-model-button {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.environment-edit-button {
+  width: 100%;
+}

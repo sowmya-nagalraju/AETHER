@@ -2,8 +2,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.auth import get_current_user
 from app.db.database import get_db
-from app.models.workspace import Workspace
+from app.models.user import User
 from app.schemas.workspace import (
     WorkspaceCreate,
     WorkspaceResponse,
@@ -18,12 +19,6 @@ router = APIRouter(
 )
 
 
-# Temporary development identity.
-# Replace this with authenticated user identity before production.
-def get_current_user_id() -> int:
-    return 1
-
-
 @router.post(
     "",
     response_model=WorkspaceResponse,
@@ -32,12 +27,12 @@ def get_current_user_id() -> int:
 def create_workspace(
     workspace_data: WorkspaceCreate,
     db: Session = Depends(get_db),
-    owner_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ):
     return workspace_service.create_workspace(
-        db,
-        owner_id,
-        workspace_data,
+        db=db,
+        owner_id=current_user.id,
+        workspace_data=workspace_data,
     )
 
 
@@ -47,9 +42,12 @@ def create_workspace(
 )
 def list_workspaces(
     db: Session = Depends(get_db),
-    owner_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ):
-    return workspace_service.get_workspaces(db, owner_id)
+    return workspace_service.get_workspaces(
+        db=db,
+        owner_id=current_user.id,
+    )
 
 
 @router.get(
@@ -59,12 +57,12 @@ def list_workspaces(
 def read_workspace(
     workspace_id: int,
     db: Session = Depends(get_db),
-    owner_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ):
     workspace = workspace_service.get_workspace(
-        db,
-        owner_id,
-        workspace_id,
+        db=db,
+        owner_id=current_user.id,
+        workspace_id=workspace_id,
     )
 
     if workspace is None:
@@ -80,16 +78,17 @@ def read_workspace(
     "/{workspace_id}",
     response_model=WorkspaceResponse,
 )
-def edit_workspace(
+def update_workspace(
     workspace_id: int,
     workspace_data: WorkspaceUpdate,
     db: Session = Depends(get_db),
-    owner_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ):
-    workspace = workspace_service.get_workspace(
-        db,
-        owner_id,
-        workspace_id,
+    workspace = workspace_service.update_workspace(
+        db=db,
+        owner_id=current_user.id,
+        workspace_id=workspace_id,
+        workspace_data=workspace_data,
     )
 
     if workspace is None:
@@ -98,11 +97,7 @@ def edit_workspace(
             detail="Workspace not found",
         )
 
-    return workspace_service.update_workspace(
-        db,
-        workspace,
-        workspace_data,
-    )
+    return workspace
 
 
 @router.delete(
@@ -112,12 +107,12 @@ def edit_workspace(
 def delete_workspace(
     workspace_id: int,
     db: Session = Depends(get_db),
-    owner_id: int = Depends(get_current_user_id),
+    current_user: User = Depends(get_current_user),
 ):
-    workspace = workspace_service.get_workspace(
-        db,
-        owner_id,
-        workspace_id,
+    workspace = workspace_service.archive_workspace(
+        db=db,
+        owner_id=current_user.id,
+        workspace_id=workspace_id,
     )
 
     if workspace is None:
@@ -126,4 +121,4 @@ def delete_workspace(
             detail="Workspace not found",
         )
 
-    return workspace_service.archive_workspace(db, workspace)
+    return workspace

@@ -1,7 +1,14 @@
-
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Index, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -26,6 +33,11 @@ class Workspace(Base):
     )
 
     owner_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_workspaces_owner_id_users",
+            ondelete="RESTRICT",
+        ),
         nullable=False,
         index=True,
     )

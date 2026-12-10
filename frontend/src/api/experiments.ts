@@ -1,0 +1,99 @@
+import { apiRequest } from './client'
+
+import type {
+  ExperimentCreate,
+  ExperimentDetailResponse,
+  ExperimentResponse,
+  ExperimentRunCreate,
+  SimulationRunResponse,
+  ExperimentEvaluationResponse,
+  StrategyProposalGenerate,
+  StrategyProposalResponse,
+} from '../features/experiments/simulationTypes'
+
+export function createExperiment(
+  data: ExperimentCreate,
+): Promise<ExperimentResponse> {
+  return apiRequest<ExperimentResponse>('/api/experiments', {
+    method: 'POST',
+    body: data,
+  })
+}
+
+export function getExperiments(): Promise<ExperimentResponse[]> {
+  return apiRequest<ExperimentResponse[]>('/api/experiments')
+}
+
+export function getExperiment(
+  experimentId: number,
+): Promise<ExperimentDetailResponse> {
+  return apiRequest<ExperimentDetailResponse>(
+    `/api/experiments/${experimentId}`,
+  )
+}
+
+export function generateStrategyProposals(
+  experimentId: number,
+  data: StrategyProposalGenerate,
+): Promise<StrategyProposalResponse[]> {
+  return apiRequest<StrategyProposalResponse[]>(
+    `/api/experiments/${experimentId}/proposals`,
+    {
+      method: 'POST',
+      body: data,
+    },
+  )
+}
+
+export function getStrategyProposals(
+  experimentId: number,
+): Promise<StrategyProposalResponse[]> {
+  return apiRequest<StrategyProposalResponse[]>(
+    `/api/experiments/${experimentId}/proposals`,
+  )
+}
+
+export function approveStrategyProposal(
+  experimentId: number,
+  proposalId: number,
+): Promise<StrategyProposalResponse> {
+  return apiRequest<StrategyProposalResponse>(
+    `/api/experiments/${experimentId}/proposals/${proposalId}/approve`,
+    {
+      method: 'POST',
+    },
+  )
+}
+
+export function rejectStrategyProposal(
+  experimentId: number,
+  proposalId: number,
+): Promise<StrategyProposalResponse> {
+  return apiRequest<StrategyProposalResponse>(
+    `/api/experiments/${experimentId}/proposals/${proposalId}/reject`,
+    {
+      method: 'POST',
+    },
+  )
+}
+
+export function createExperimentRun(
+  experimentId: number,
+  data: ExperimentRunCreate,
+): Promise<SimulationRunResponse> {
+  return apiRequest<SimulationRunResponse>(
+    `/api/experiments/${experimentId}/runs`,
+    {
+      method: 'POST',
+      body: data,
+    },
+  )
+}
+
+export function getExperimentEvaluation(
+  experimentId: number,
+): Promise<ExperimentEvaluationResponse> {
+  return apiRequest<ExperimentEvaluationResponse>(
+    `/api/experiments/${experimentId}/evaluation`,
+  )
+}

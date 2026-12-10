@@ -1,12 +1,11 @@
-
 import pytest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.orm import Session
 
-from app.db.database import Base, get_db
 from app.core.config import settings
+from app.db.database import Base, get_db
 from app.main import app
 
 
@@ -68,12 +67,48 @@ def db_session(test_engine):
 
 @pytest.fixture
 def client(db_session):
+    original_overrides = app.dependency_overrides.copy()
+
     def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
 
-    with TestClient(app) as test_client:
-        yield test_client
+    try:
+        with TestClient(
+            app,
+            headers={
+                "Origin": settings.TRUSTED_ORIGINS.split(",")[0].strip()
+            },
+        ) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(original_overrides)
 
-    app.dependency_overrides.clear()
+@pytest.fixture
+def authenticated_client(client):
+    password = "Aether-Workspace-Test-2026!"
+
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Workspace Test User",
+            "email": "workspace.test@example.com",
+            "password": password,
+        },
+    )
+
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "workspace.test@example.com",
+            "password": password,
+        },
+    )
+
+    assert login.status_code == 200
+
+    return client

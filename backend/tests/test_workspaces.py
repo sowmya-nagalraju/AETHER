@@ -1,6 +1,5 @@
-from app.main import app
-def test_create_workspace(client):
-    response = client.post(
+def test_create_workspace(authenticated_client):
+    response = authenticated_client.post(
         "/api/workspaces",
         json={
             "name": "Water Allocation",
@@ -14,58 +13,65 @@ def test_create_workspace(client):
 
     assert data["name"] == "Water Allocation"
     assert data["description"] == "Testing city water distribution."
-    assert data["owner_id"] == 1
+    assert data["owner_id"] > 0
     assert data["is_archived"] is False
     assert "id" in data
     assert "created_at" in data
     assert "updated_at" in data
 
 
-def test_list_workspaces(client):
-    client.post(
+def test_list_workspaces(authenticated_client):
+    authenticated_client.post(
         "/api/workspaces",
         json={"name": "Workspace One"},
     )
 
-    client.post(
+    authenticated_client.post(
         "/api/workspaces",
         json={"name": "Workspace Two"},
     )
 
-    response = client.get("/api/workspaces")
+    response = authenticated_client.get("/api/workspaces")
 
     assert response.status_code == 200
     assert len(response.json()) == 2
 
-    names = {workspace["name"] for workspace in response.json()}
+    names = {
+        workspace["name"]
+        for workspace in response.json()
+    }
 
     assert names == {"Workspace One", "Workspace Two"}
 
 
-def test_read_workspace(client):
-    create_response = client.post(
+def test_read_workspace(authenticated_client):
+    create_response = authenticated_client.post(
         "/api/workspaces",
         json={"name": "Read Test Workspace"},
     )
 
     workspace_id = create_response.json()["id"]
 
-    response = client.get(f"/api/workspaces/{workspace_id}")
+    response = authenticated_client.get(
+        f"/api/workspaces/{workspace_id}"
+    )
 
     assert response.status_code == 200
     assert response.json()["id"] == workspace_id
     assert response.json()["name"] == "Read Test Workspace"
 
 
-def test_read_nonexistent_workspace(client):
-    response = client.get("/api/workspaces/999999")
+def test_read_nonexistent_workspace(authenticated_client):
+    response = authenticated_client.get(
+        "/api/workspaces/999999"
+    )
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Workspace not found"
 
 
-def test_update_workspace(client):
-    create_response = client.post(
+def test_update_workspace(authenticated_client):
+    create_response = authenticated_client.post(
         "/api/workspaces",
         json={
             "name": "Original Workspace",
@@ -75,7 +81,7 @@ def test_update_workspace(client):
 
     workspace_id = create_response.json()["id"]
 
-    response = client.patch(
+    response = authenticated_client.patch(
         f"/api/workspaces/{workspace_id}",
         json={
             "name": "Updated Workspace",
@@ -88,24 +94,28 @@ def test_update_workspace(client):
     assert response.json()["description"] == "Updated description."
 
 
-def test_archive_workspace(client):
-    create_response = client.post(
+def test_archive_workspace(authenticated_client):
+    create_response = authenticated_client.post(
         "/api/workspaces",
         json={"name": "Workspace To Archive"},
     )
 
     workspace_id = create_response.json()["id"]
 
-    response = client.delete(f"/api/workspaces/{workspace_id}")
+    response = authenticated_client.delete(
+        f"/api/workspaces/{workspace_id}"
+    )
 
     assert response.status_code == 200
     assert response.json()["is_archived"] is True
 
-    read_response = client.get(f"/api/workspaces/{workspace_id}")
+    read_response = authenticated_client.get(
+        f"/api/workspaces/{workspace_id}"
+    )
 
     assert read_response.status_code == 404
 
-    list_response = client.get("/api/workspaces")
+    list_response = authenticated_client.get("/api/workspaces")
 
     assert all(
         workspace["id"] != workspace_id
@@ -113,27 +123,59 @@ def test_archive_workspace(client):
     )
 
 
-def test_workspace_owner_isolation(client):
+def test_workspace_owner_isolation(authenticated_client):
+    client = authenticated_client
+
     create_response = client.post(
         "/api/workspaces",
         json={"name": "Private Workspace"},
     )
 
+    assert create_response.status_code == 201
+
     workspace_id = create_response.json()["id"]
 
-    # Simulate a different user requesting this workspace.
-    from app.api.routes.workspaces import get_current_user_id
+    # Remove the first user's cookie from this test client.
+    client.cookies.clear()
 
-    app = client.app
-    app.dependency_overrides[get_current_user_id] = lambda: 2
+    second_password = "Aether-Second-User-2026!"
 
-    response = client.get(f"/api/workspaces/{workspace_id}")
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Second Workspace User",
+            "email": "second.workspace@example.com",
+            "password": second_password,
+        },
+    )
+
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "second.workspace@example.com",
+            "password": second_password,
+        },
+    )
+
+    assert login.status_code == 200
+
+    response = client.get(
+        f"/api/workspaces/{workspace_id}"
+    )
 
     assert response.status_code == 404
 
 
-def test_create_workspace_rejects_short_name(client):
-    response = client.post(
+def test_workspace_routes_require_authentication(client):
+    response = client.get("/api/workspaces")
+
+    assert response.status_code == 401
+
+
+def test_create_workspace_rejects_short_name(authenticated_client):
+    response = authenticated_client.post(
         "/api/workspaces",
         json={"name": "AB"},
     )
@@ -141,23 +183,24 @@ def test_create_workspace_rejects_short_name(client):
     assert response.status_code == 422
 
 
-def test_create_workspace_rejects_missing_name(client):
-    response = client.post(
+def test_create_workspace_rejects_missing_name(authenticated_client):
+    response = authenticated_client.post(
         "/api/workspaces",
         json={"description": "Missing workspace name."},
     )
 
     assert response.status_code == 422
 
-def test_update_workspace_rejects_empty_payload(client):
-    create_response = client.post(
+
+def test_update_workspace_rejects_empty_payload(authenticated_client):
+    create_response = authenticated_client.post(
         "/api/workspaces",
         json={"name": "Validation Test"},
     )
 
     workspace_id = create_response.json()["id"]
 
-    response = client.patch(
+    response = authenticated_client.patch(
         f"/api/workspaces/{workspace_id}",
         json={},
     )
@@ -165,15 +208,15 @@ def test_update_workspace_rejects_empty_payload(client):
     assert response.status_code == 422
 
 
-def test_update_workspace_rejects_null_name(client):
-    create_response = client.post(
+def test_update_workspace_rejects_null_name(authenticated_client):
+    create_response = authenticated_client.post(
         "/api/workspaces",
         json={"name": "Validation Test"},
     )
 
     workspace_id = create_response.json()["id"]
 
-    response = client.patch(
+    response = authenticated_client.patch(
         f"/api/workspaces/{workspace_id}",
         json={"name": None},
     )
