@@ -324,6 +324,7 @@ def test_environment_workspace_owner_isolation(authenticated_client):
         f"/api/environments/{environment_id}"
     )
 
+
     assert read_response.status_code == 404
 
     update_response = client.patch(
@@ -681,7 +682,7 @@ def test_active_team_member_can_manage_shared_environment(
         f"/api/environments/{environment_id}"
     )
 
-    assert read_response.status_code == 200
+    assert read_response.status_code == 200, read_response.text
     assert len(read_response.json()["versions"]) == 1
 
     history_response = client.get(
@@ -859,3 +860,181 @@ def test_removed_team_member_loses_environment_access(
     assert client.delete(
         f"/api/environments/{environment_id}"
     ).status_code == 404
+
+def test_owner_can_list_archived_environments(
+    authenticated_client,
+):
+    client = authenticated_client
+    workspace_id = create_test_workspace(client)
+
+    archived_response = create_test_environment(
+        client,
+        workspace_id,
+        "Archived Environment",
+    )
+    active_response = create_test_environment(
+        client,
+        workspace_id,
+        "Active Environment",
+    )
+
+    assert archived_response.status_code == 201
+    assert active_response.status_code == 201
+
+    archived_id = archived_response.json()["id"]
+    active_id = active_response.json()["id"]
+
+    archive_response = client.delete(
+        f"/api/environments/{archived_id}"
+    )
+
+    assert archive_response.status_code == 200
+
+    list_response = client.get(
+        "/api/environments/archived",
+        params={"workspace_id": workspace_id},
+    )
+
+    assert list_response.status_code == 200
+
+    archived_ids = {
+        environment["id"]
+        for environment in list_response.json()
+    }
+
+    assert archived_id in archived_ids
+    assert active_id not in archived_ids
+
+
+def test_owner_can_restore_archived_environment(
+    authenticated_client,
+):
+    client = authenticated_client
+    workspace_id = create_test_workspace(client)
+
+    create_response = create_test_environment(
+        client,
+        workspace_id,
+    )
+
+    assert create_response.status_code == 201
+
+    environment_id = create_response.json()["id"]
+
+    update_response = client.patch(
+        f"/api/environments/{environment_id}",
+        json={"name": "Updated Before Archive"},
+    )
+
+    assert update_response.status_code == 200
+
+    archive_response = client.delete(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert archive_response.status_code == 200
+    assert archive_response.json()["is_archived"] is True
+
+    restore_response = client.post(
+        f"/api/environments/{environment_id}/restore"
+    )
+
+    assert restore_response.status_code == 200
+    assert restore_response.json()["is_archived"] is False
+
+    read_response = client.get(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert read_response.status_code == 200
+    assert read_response.json()["name"] == (
+        "Updated Before Archive"
+    )
+    assert len(read_response.json()["versions"]) == 2
+
+
+def test_non_owner_cannot_list_or_restore_archived_environment(
+    authenticated_client,
+):
+    client = authenticated_client
+    workspace_id = create_test_workspace(client)
+
+    create_response = create_test_environment(
+        client,
+        workspace_id,
+    )
+
+    assert create_response.status_code == 201
+
+    environment_id = create_response.json()["id"]
+
+    archive_response = client.delete(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert archive_response.status_code == 200
+
+    client.cookies.clear()
+
+    register_environment_user(
+        client,
+        "Environment Recovery Outsider",
+        "environment.recovery.outsider@example.com",
+        "Aether-Environment-Recovery-2026!",
+    )
+
+    list_response = client.get(
+        "/api/environments/archived",
+        params={"workspace_id": workspace_id},
+    )
+
+    assert list_response.status_code == 200
+    assert list_response.json() == []
+
+    restore_response = client.post(
+        f"/api/environments/{environment_id}/restore"
+    )
+
+    assert restore_response.status_code == 404
+
+
+def test_environment_cannot_be_restored_when_workspace_is_archived(
+    authenticated_client,
+):
+    client = authenticated_client
+    workspace_id = create_test_workspace(client)
+
+    create_response = create_test_environment(
+        client,
+        workspace_id,
+    )
+
+    assert create_response.status_code == 201
+
+    environment_id = create_response.json()["id"]
+
+    archive_environment_response = client.delete(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert archive_environment_response.status_code == 200
+
+    archive_workspace_response = client.delete(
+        f"/api/workspaces/{workspace_id}"
+    )
+
+    assert archive_workspace_response.status_code == 200
+
+    restore_response = client.post(
+        f"/api/environments/{environment_id}/restore"
+    )
+
+    assert restore_response.status_code == 404
+
+    list_response = client.get(
+        "/api/environments/archived",
+        params={"workspace_id": workspace_id},
+    )
+
+    assert list_response.status_code == 200
+    assert list_response.json() == []

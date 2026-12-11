@@ -4,9 +4,11 @@ import type { FormEvent } from 'react'
 import {
   archiveEnvironment,
   createEnvironment,
+  getArchivedEnvironments,
   getEnvironment,
   getEnvironments,
   getEnvironmentVersions,
+  restoreEnvironment,
   updateEnvironment,
 } from '../../api/environments'
 
@@ -33,6 +35,9 @@ export default function EnvironmentsPage({
     useState<number | null>(null)
 
   const [environments, setEnvironments] = useState<Environment[]>([])
+  const [archivedEnvironments, setArchivedEnvironments] =
+  useState<Environment[]>([])
+const [restoringId, setRestoringId] = useState<number | null>(null)
   const [selectedEnvironment, setSelectedEnvironment] =
     useState<Environment | null>(null)
   const [versions, setVersions] = useState<EnvironmentVersion[]>([])
@@ -104,11 +109,15 @@ export default function EnvironmentsPage({
       setVersions([])
 
       try {
-        const data = await getEnvironments(workspaceId)
+const [data, archivedData] = await Promise.all([
+  getEnvironments(workspaceId),
+  getArchivedEnvironments(workspaceId),
+])
 
-        if (isMounted) {
-          setEnvironments(data)
-        }
+if (isMounted) {
+  setEnvironments(data)
+  setArchivedEnvironments(archivedData)
+}
       } catch {
         if (isMounted) {
           setPageError(
@@ -312,6 +321,30 @@ export default function EnvironmentsPage({
     }
   }
 
+    async function handleRestoreEnvironment(environment: Environment) {
+    setRestoringId(environment.id)
+    setPageError('')
+    setNotice('')
+
+    try {
+      const restored = await restoreEnvironment(environment.id)
+
+      setArchivedEnvironments((current) =>
+        current.filter((item) => item.id !== restored.id),
+      )
+
+      setEnvironments((current) => [restored, ...current])
+
+      setNotice(`"${restored.name}" was restored successfully.`)
+    } catch {
+      setPageError(
+        'Unable to restore this environment. Please try again.',
+      )
+    } finally {
+      setRestoringId(null)
+    }
+  }
+
   function formatDate(value: string) {
     return new Intl.DateTimeFormat(undefined, {
       dateStyle: 'medium',
@@ -419,6 +452,7 @@ export default function EnvironmentsPage({
                       : null,
                   )
                   setEnvironments([])
+                  setArchivedEnvironments([])
                   setSelectedEnvironment(null)
                   setVersions([])
                   setNotice('')
@@ -438,7 +472,7 @@ export default function EnvironmentsPage({
               <div className="workspace-loader" />
               <p>Loading environments...</p>
             </section>
-          ) : environments.length === 0 ? (
+          ) : environments.length === 0 && archivedEnvironments.length === 0 ? (
             <section className="panel workspace-empty environment-no-results">
               <div className="environment-empty-symbol" aria-hidden="true">
                 ◈
@@ -545,6 +579,58 @@ export default function EnvironmentsPage({
                     </article>
                   ))}
                 </div>
+
+                <section className="environment-archive-section">
+                  <div className="environment-list-heading environment-archive-heading">
+                    <div>
+                      <h3>Archived environments</h3>
+                      <p>
+                        Restore an environment to make it active again.
+                      </p>
+                    </div>
+                    <span>{archivedEnvironments.length} archived</span>
+                  </div>
+
+                  {archivedEnvironments.length === 0 ? (
+                    <p className="environment-archive-empty">
+                      No archived environments in this workspace.
+                    </p>
+                  ) : (
+                    <div className="environment-archived-list">
+                      {archivedEnvironments.map((environment) => (
+                        <article
+                          className="panel environment-archived-card"
+                          key={environment.id}
+                        >
+                          <div>
+                            <h4>{environment.name}</h4>
+                            <p>
+                              {environment.description ||
+                                'No description has been added.'}
+                            </p>
+                            <span>
+                              Archived environment · Updated{' '}
+                              {formatDate(environment.updated_at)}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="workspace-view-button environment-restore-button"
+                            disabled={restoringId === environment.id}
+                            onClick={() =>
+                              void handleRestoreEnvironment(environment)
+                            }
+                          >
+                            {restoringId === environment.id
+                              ? 'Restoring...'
+                              : 'Restore'}
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </section>
 
               <aside className="panel environment-details-panel">

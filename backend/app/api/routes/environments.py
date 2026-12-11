@@ -63,9 +63,49 @@ def list_environments(
 
 
 @router.get(
+    "/archived",
+    response_model=list[EnvironmentResponse],
+)
+def list_archived_environments(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return environment_service.get_archived_environments(
+        db,
+        current_user.id,
+        workspace_id,
+    )
+
+
+@router.post(
+    "/{environment_id}/restore",
+    response_model=EnvironmentResponse,
+)
+def restore_environment(
+    environment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    environment = environment_service.restore_environment(
+        db,
+        current_user.id,
+        environment_id,
+    )
+
+    if environment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Environment not found.",
+        )
+
+    return environment
+
+@router.get(
     "/{environment_id}",
     response_model=EnvironmentDetailResponse,
 )
+
 def read_environment(
     environment_id: int,
     db: Session = Depends(get_db),

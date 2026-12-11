@@ -323,3 +323,62 @@ def archive_environment(
         raise
 
     return environment
+
+def get_archived_environments(
+    db: Session,
+    owner_id: int,
+    workspace_id: int,
+) -> list[Environment]:
+    statement = (
+        select(Environment)
+        .join(
+            Workspace,
+            Environment.workspace_id == Workspace.id,
+        )
+        .where(
+            Environment.workspace_id == workspace_id,
+            workspace_access_condition(owner_id),
+            Workspace.is_archived.is_(False),
+            Environment.is_archived.is_(True),
+        )
+        .order_by(Environment.updated_at.desc())
+    )
+
+    return list(db.scalars(statement).all())
+
+
+def restore_environment(
+    db: Session,
+    owner_id: int,
+    environment_id: int,
+) -> Environment | None:
+    statement = (
+        select(Environment)
+        .join(
+            Workspace,
+            Environment.workspace_id == Workspace.id,
+        )
+        .where(
+            Environment.id == environment_id,
+            workspace_access_condition(owner_id),
+            Workspace.is_archived.is_(False),
+            Environment.is_archived.is_(True),
+        )
+        .with_for_update()
+    )
+
+    environment = db.scalar(statement)
+
+    if environment is None:
+        return None
+
+    try:
+        environment.is_archived = False
+        db.commit()
+        db.refresh(environment)
+
+    except Exception:
+        db.rollback()
+        raise
+
+    return environment
