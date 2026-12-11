@@ -7,6 +7,8 @@ import type {
   TeamInvitation,
   TeamInvitationRevocation,
   TeamMember,
+  TeamMemberManagement,
+  TeamMemberRole,
 } from '../types/team'
 
 export function getTeamMembership(
@@ -14,6 +16,40 @@ export function getTeamMembership(
 ): Promise<TeamMember> {
   return apiRequest<TeamMember>(
     `/api/teams/${teamId}/membership`,
+  )
+}
+
+export function getTeamMembers(
+  teamId: number,
+): Promise<TeamMemberManagement[]> {
+  return apiRequest<TeamMemberManagement[]>(
+    `/api/teams/${teamId}/members`,
+  )
+}
+
+export function updateTeamMemberRole(
+  teamId: number,
+  memberId: number,
+  role: TeamMemberRole,
+): Promise<TeamMemberManagement> {
+  return apiRequest<TeamMemberManagement>(
+    `/api/teams/${teamId}/members/${memberId}`,
+    {
+      method: 'PATCH',
+      body: { role },
+    },
+  )
+}
+
+export function removeTeamMember(
+  teamId: number,
+  memberId: number,
+): Promise<TeamMemberManagement> {
+  return apiRequest<TeamMemberManagement>(
+    `/api/teams/${teamId}/members/${memberId}`,
+    {
+      method: 'DELETE',
+    },
   )
 }
 

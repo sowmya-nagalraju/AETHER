@@ -17,6 +17,8 @@ import {
   TeamInvitationManagement,
 } from './TeamInvitations'
 
+import TeamMembers from './TeamMembers'
+
 import './WorkspacesPage.css'
 
 export default function WorkspacesPage() {
@@ -499,9 +501,15 @@ export default function WorkspacesPage() {
                     </button>
 
                     {selectedWorkspace.team_id !== null && (
-                      <TeamInvitationManagement
-                        teamId={selectedWorkspace.team_id}
-                      />
+                      <>
+                        <TeamMembers
+                          teamId={selectedWorkspace.team_id}
+                        />
+
+                        <TeamInvitationManagement
+                          teamId={selectedWorkspace.team_id}
+                        />
+                      </>
                     )}
                   </>
                 )}

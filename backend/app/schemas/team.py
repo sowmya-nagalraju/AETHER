@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -62,7 +62,6 @@ class TeamInvitationResponse(BaseModel):
 
 
 class TeamInvitationCreatedResponse(TeamInvitationResponse):
-    # Returned only when an invitation is first created.
     token: str
 
 
@@ -88,3 +87,12 @@ class TeamMemberResponse(BaseModel):
     joined_at: datetime | None
     left_at: datetime | None
     created_at: datetime
+
+
+class TeamMemberRoleUpdate(BaseModel):
+    role: Literal["leader", "member"]
+
+
+class TeamMemberManagementResponse(TeamMemberResponse):
+    full_name: str
+    email: EmailStr
