@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import Annotated
 
@@ -18,7 +17,6 @@ TeamName = Annotated[
         max_length=100,
     ),
 ]
-
 
 TeamDescription = Annotated[
     str | None,
@@ -66,3 +64,27 @@ class TeamInvitationResponse(BaseModel):
 class TeamInvitationCreatedResponse(TeamInvitationResponse):
     # Returned only when an invitation is first created.
     token: str
+
+
+class TeamInvitationAccept(BaseModel):
+    token: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=512,
+        ),
+    ]
+
+
+class TeamMemberResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    team_id: int
+    user_id: int
+    role: str
+    status: str
+    joined_at: datetime | None
+    left_at: datetime | None
+    created_at: datetime
