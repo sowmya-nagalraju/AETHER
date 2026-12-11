@@ -11,6 +11,10 @@ export function getWorkspaces(): Promise<Workspace[]> {
   return apiRequest<Workspace[]>('/api/workspaces')
 }
 
+export function getArchivedWorkspaces(): Promise<Workspace[]> {
+  return apiRequest<Workspace[]>('/api/workspaces/archived')
+}
+
 export function getWorkspace(
   workspaceId: number,
 ): Promise<Workspace> {
@@ -42,4 +46,15 @@ export function archiveWorkspace(
   return apiRequest<Workspace>(`/api/workspaces/${workspaceId}`, {
     method: 'DELETE',
   })
+}
+
+export function restoreWorkspace(
+  workspaceId: number,
+): Promise<Workspace> {
+  return apiRequest<Workspace>(
+    `/api/workspaces/${workspaceId}/restore`,
+    {
+      method: 'POST',
+    },
+  )
 }

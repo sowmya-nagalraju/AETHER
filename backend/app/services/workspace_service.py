@@ -69,6 +69,22 @@ def get_workspaces(
     return list(db.scalars(statement).all())
 
 
+def get_archived_workspaces(
+    db: Session,
+    owner_id: int,
+) -> list[Workspace]:
+    statement = (
+        select(Workspace)
+        .where(
+            workspace_management_condition(owner_id),
+            Workspace.is_archived.is_(True),
+        )
+        .order_by(Workspace.updated_at.desc())
+    )
+
+    return list(db.scalars(statement).all())
+
+
 def get_workspace(
     db: Session,
     owner_id: int,
@@ -132,6 +148,34 @@ def archive_workspace(
         return None
 
     workspace.is_archived = True
+
+    try:
+        db.commit()
+        db.refresh(workspace)
+    except Exception:
+        db.rollback()
+        raise
+
+    return workspace
+
+
+def restore_workspace(
+    db: Session,
+    owner_id: int,
+    workspace_id: int,
+) -> Workspace | None:
+    statement = select(Workspace).where(
+        Workspace.id == workspace_id,
+        workspace_management_condition(owner_id),
+        Workspace.is_archived.is_(True),
+    )
+
+    workspace = db.scalar(statement)
+
+    if workspace is None:
+        return None
+
+    workspace.is_archived = False
 
     try:
         db.commit()

@@ -473,3 +473,222 @@ def test_team_member_cannot_update_or_archive_team_workspace(
 
     assert workspace.name == "Leader Managed Workspace"
     assert workspace.is_archived is False
+
+# ---------------------------------------------------------
+# WORKSPACE ARCHIVE AND RECOVERY TESTS
+# ---------------------------------------------------------
+
+
+def test_owner_can_list_archived_personal_workspaces(
+    authenticated_client,
+):
+    first = authenticated_client.post(
+        "/api/workspaces",
+        json={"name": "Archived Personal Workspace"},
+    )
+    second = authenticated_client.post(
+        "/api/workspaces",
+        json={"name": "Active Personal Workspace"},
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    archived_id = first.json()["id"]
+
+    archive_response = authenticated_client.delete(
+        f"/api/workspaces/{archived_id}"
+    )
+
+    assert archive_response.status_code == 200
+
+    response = authenticated_client.get(
+        "/api/workspaces/archived"
+    )
+
+    assert response.status_code == 200
+
+    archived_ids = {
+        workspace["id"]
+        for workspace in response.json()
+    }
+
+    assert archived_id in archived_ids
+    assert second.json()["id"] not in archived_ids
+
+
+def test_owner_can_restore_archived_personal_workspace(
+    authenticated_client,
+):
+    create_response = authenticated_client.post(
+        "/api/workspaces",
+        json={"name": "Workspace Recovery Test"},
+    )
+
+    assert create_response.status_code == 201
+
+    workspace_id = create_response.json()["id"]
+
+    archive_response = authenticated_client.delete(
+        f"/api/workspaces/{workspace_id}"
+    )
+
+    assert archive_response.status_code == 200
+    assert archive_response.json()["is_archived"] is True
+
+    restore_response = authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/restore"
+    )
+
+    assert restore_response.status_code == 200
+    assert restore_response.json()["is_archived"] is False
+
+    read_response = authenticated_client.get(
+        f"/api/workspaces/{workspace_id}"
+    )
+
+    assert read_response.status_code == 200
+
+
+def test_non_owner_cannot_restore_archived_personal_workspace(
+    authenticated_client,
+):
+    create_response = authenticated_client.post(
+        "/api/workspaces",
+        json={"name": "Private Archived Workspace"},
+    )
+
+    assert create_response.status_code == 201
+
+    workspace_id = create_response.json()["id"]
+
+    archive_response = authenticated_client.delete(
+        f"/api/workspaces/{workspace_id}"
+    )
+
+    assert archive_response.status_code == 200
+
+    authenticated_client.cookies.clear()
+
+    register_and_login(
+        authenticated_client,
+        "workspace.restore.outsider@example.com",
+        "Workspace Restore Outsider",
+    )
+
+    list_response = authenticated_client.get(
+        "/api/workspaces/archived"
+    )
+
+    assert list_response.status_code == 200
+    assert workspace_id not in {
+        workspace["id"]
+        for workspace in list_response.json()
+    }
+
+    restore_response = authenticated_client.post(
+        f"/api/workspaces/{workspace_id}/restore"
+    )
+
+    assert restore_response.status_code == 404
+
+
+def test_team_leader_can_list_and_restore_archived_workspace(
+    authenticated_client,
+    db_session,
+):
+    leader = db_session.query(User).filter_by(
+        email="workspace.test@example.com",
+    ).one()
+
+    team = create_api_test_team(db_session, leader.id)
+
+    workspace = Workspace(
+        name="Archived Team Workspace",
+        owner_id=leader.id,
+        team_id=team.id,
+        is_archived=True,
+    )
+
+    db_session.add(workspace)
+    db_session.flush()
+
+    list_response = authenticated_client.get(
+        "/api/workspaces/archived"
+    )
+
+    assert list_response.status_code == 200
+    assert workspace.id in {
+        item["id"]
+        for item in list_response.json()
+    }
+
+    restore_response = authenticated_client.post(
+        f"/api/workspaces/{workspace.id}/restore"
+    )
+
+    assert restore_response.status_code == 200
+    assert restore_response.json()["is_archived"] is False
+
+
+def test_team_member_cannot_restore_archived_workspace(
+    authenticated_client,
+    db_session,
+):
+    leader = db_session.query(User).filter_by(
+        email="workspace.test@example.com",
+    ).one()
+
+    team = create_api_test_team(db_session, leader.id)
+
+    workspace = Workspace(
+        name="Leader Archived Workspace",
+        owner_id=leader.id,
+        team_id=team.id,
+        is_archived=True,
+    )
+
+    db_session.add(workspace)
+    db_session.flush()
+
+    authenticated_client.cookies.clear()
+
+    register_and_login(
+        authenticated_client,
+        "workspace.restore.member@example.com",
+        "Workspace Restore Member",
+    )
+
+    member = db_session.query(User).filter_by(
+        email="workspace.restore.member@example.com",
+    ).one()
+
+    db_session.add(
+        TeamMember(
+            team_id=team.id,
+            user_id=member.id,
+            role="member",
+            status="active",
+        )
+    )
+    db_session.flush()
+
+    list_response = authenticated_client.get(
+        "/api/workspaces/archived"
+    )
+
+    assert list_response.status_code == 200
+    assert workspace.id not in {
+        item["id"]
+        for item in list_response.json()
+    }
+
+    restore_response = authenticated_client.post(
+        f"/api/workspaces/{workspace.id}/restore"
+    )
+
+    assert restore_response.status_code == 404
+
+    db_session.refresh(workspace)
+
+    assert workspace.is_archived is True

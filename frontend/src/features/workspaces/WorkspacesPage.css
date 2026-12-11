@@ -522,3 +522,43 @@
     transition: none;
   }
 }
+
+.workspace-archive-section {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border);
+}
+
+.workspace-archive-description {
+  margin: 6px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.workspace-archive-empty {
+  padding: 22px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.workspace-archive-empty p {
+  margin: 0;
+}
+
+.workspace-archived-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 20px;
+  color: #64748b;
+  background: #f1f5f9;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.workspace-archive-section button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

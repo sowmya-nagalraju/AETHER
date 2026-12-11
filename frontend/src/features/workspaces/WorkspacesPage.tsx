@@ -5,8 +5,10 @@ import type { FormEvent } from 'react'
 import {
   archiveWorkspace,
   createWorkspace,
+  getArchivedWorkspaces,
   getWorkspace,
   getWorkspaces,
+  restoreWorkspace,
   updateWorkspace,
 } from '../../api/workspaces'
 
@@ -23,13 +25,21 @@ import './WorkspacesPage.css'
 
 export default function WorkspacesPage() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
+  const [archivedWorkspaces, setArchivedWorkspaces] =
+    useState<Workspace[]>([])
+
   const [selectedWorkspace, setSelectedWorkspace] =
     useState<Workspace | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
+  const [isArchivedLoading, setIsArchivedLoading] = useState(true)
   const [isDetailLoading, setIsDetailLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+
   const [archivingId, setArchivingId] = useState<number | null>(null)
+  const [restoringId, setRestoringId] = useState<number | null>(null)
+
+  const [archivedError, setArchivedError] = useState('')
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingWorkspace, setEditingWorkspace] =
@@ -65,7 +75,28 @@ export default function WorkspacesPage() {
       }
     }
 
+    async function loadArchivedWorkspaces() {
+      try {
+        const data = await getArchivedWorkspaces()
+
+        if (isMounted) {
+          setArchivedWorkspaces(data)
+        }
+      } catch {
+        if (isMounted) {
+          setArchivedError(
+            'Unable to load archived workspaces.',
+          )
+        }
+      } finally {
+        if (isMounted) {
+          setIsArchivedLoading(false)
+        }
+      }
+    }
+
     void loadWorkspaces()
+    void loadArchivedWorkspaces()
 
     return () => {
       isMounted = false
@@ -103,7 +134,9 @@ export default function WorkspacesPage() {
     const trimmedDescription = description.trim()
 
     if (trimmedName.length < 2) {
-      setFormError('Workspace name must contain at least 2 characters.')
+      setFormError(
+        'Workspace name must contain at least 2 characters.',
+      )
       return
     }
 
@@ -189,23 +222,62 @@ export default function WorkspacesPage() {
     setNotice('')
 
     try {
-      await archiveWorkspace(workspace.id)
+      const archivedWorkspace = await archiveWorkspace(workspace.id)
 
       setWorkspaces((current) =>
         current.filter((item) => item.id !== workspace.id),
       )
 
+      setArchivedWorkspaces((current) => [
+        archivedWorkspace,
+        ...current.filter((item) => item.id !== workspace.id),
+      ])
+
       setSelectedWorkspace((current) =>
         current?.id === workspace.id ? null : current,
       )
 
-      setNotice(`"${workspace.name}" was archived successfully.`)
+      setNotice(
+        `"${workspace.name}" was archived successfully.`,
+      )
     } catch {
       setPageError(
         'Unable to archive this workspace. Please try again.',
       )
     } finally {
       setArchivingId(null)
+    }
+  }
+
+  async function handleRestoreWorkspace(workspace: Workspace) {
+    setRestoringId(workspace.id)
+    setArchivedError('')
+    setPageError('')
+    setNotice('')
+
+    try {
+      const restoredWorkspace = await restoreWorkspace(workspace.id)
+
+      setArchivedWorkspaces((current) =>
+        current.filter((item) => item.id !== workspace.id),
+      )
+
+      setWorkspaces((current) => [
+        restoredWorkspace,
+        ...current.filter((item) => item.id !== workspace.id),
+      ])
+
+      setSelectedWorkspace(restoredWorkspace)
+
+      setNotice(
+        `"${restoredWorkspace.name}" was restored successfully.`,
+      )
+    } catch {
+      setArchivedError(
+        'Unable to restore this workspace. Please try again.',
+      )
+    } finally {
+      setRestoringId(null)
     }
   }
 
@@ -531,6 +603,96 @@ export default function WorkspacesPage() {
           </aside>
         </div>
       )}
+
+      <section className="workspace-archive-section">
+        <div className="workspace-list-heading">
+          <div>
+            <h3>Archived Workspaces</h3>
+            <p className="workspace-archive-description">
+              Workspaces you've archived. Restore one whenever you
+              need it again.
+            </p>
+          </div>
+
+          <span>{archivedWorkspaces.length} archived</span>
+        </div>
+
+        {archivedError && (
+          <div
+            className="workspace-message workspace-message-error"
+            role="alert"
+          >
+            {archivedError}
+          </div>
+        )}
+
+        {isArchivedLoading ? (
+          <div className="panel workspace-archive-empty">
+            Loading archived workspaces...
+          </div>
+        ) : archivedWorkspaces.length === 0 ? (
+          <div className="panel workspace-archive-empty">
+            <p>No archived workspaces.</p>
+          </div>
+        ) : (
+          <div className="workspace-card-list">
+            {archivedWorkspaces.map((workspace) => (
+              <article
+                className="panel workspace-card"
+                key={workspace.id}
+              >
+                <div className="workspace-card-top">
+                  <div
+                    className="workspace-card-icon"
+                    aria-hidden="true"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5v-10Z"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+
+                  <span className="workspace-archived-label">
+                    Archived
+                  </span>
+                </div>
+
+                <h3>{workspace.name}</h3>
+
+                <p className="workspace-card-description">
+                  {workspace.description ||
+                    'No description has been added.'}
+                </p>
+
+                <div className="workspace-card-meta">
+                  <span>
+                    Last updated {formatDate(workspace.updated_at)}
+                  </span>
+                </div>
+
+                <div className="workspace-card-actions">
+                  <button
+                    type="button"
+                    className="workspace-view-button"
+                    onClick={() =>
+                      void handleRestoreWorkspace(workspace)
+                    }
+                    disabled={restoringId !== null}
+                  >
+                    {restoringId === workspace.id
+                      ? 'Restoring...'
+                      : 'Restore workspace'}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {isFormOpen && (
         <div className="workspace-modal-overlay">

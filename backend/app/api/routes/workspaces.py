@@ -58,6 +58,45 @@ def list_workspaces(
     )
 
 
+# Keep this route before /{workspace_id}.
+@router.get(
+    "/archived",
+    response_model=list[WorkspaceResponse],
+)
+def list_archived_workspaces(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return workspace_service.get_archived_workspaces(
+        db=db,
+        owner_id=current_user.id,
+    )
+
+
+@router.post(
+    "/{workspace_id}/restore",
+    response_model=WorkspaceResponse,
+)
+def restore_workspace(
+    workspace_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    workspace = workspace_service.restore_workspace(
+        db=db,
+        owner_id=current_user.id,
+        workspace_id=workspace_id,
+    )
+
+    if workspace is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workspace not found",
+        )
+
+    return workspace
+
+
 @router.get(
     "/{workspace_id}",
     response_model=WorkspaceResponse,
