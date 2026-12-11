@@ -329,3 +329,32 @@ def revoke_invitation(
         raise
 
     return invitation
+
+
+def list_pending_invitations(
+    db: Session,
+    team_id: int,
+    requested_by_user_id: int,
+) -> list[TeamInvitation]:
+    _get_active_team_leader(
+        db,
+        team_id,
+        requested_by_user_id,
+    )
+
+    now = datetime.now(timezone.utc)
+
+    statement = (
+        select(TeamInvitation)
+        .where(
+            TeamInvitation.team_id == team_id,
+            TeamInvitation.status == "pending",
+            TeamInvitation.expires_at > now,
+        )
+        .order_by(
+            TeamInvitation.created_at.desc(),
+            TeamInvitation.id.desc(),
+        )
+    )
+
+    return list(db.scalars(statement).all())

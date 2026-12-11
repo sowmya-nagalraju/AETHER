@@ -12,6 +12,11 @@ import {
 
 import type { Workspace } from '../../types/workspace'
 
+import {
+  TeamInvitationAcceptance,
+  TeamInvitationManagement,
+} from './TeamInvitations'
+
 import './WorkspacesPage.css'
 
 export default function WorkspacesPage() {
@@ -202,6 +207,35 @@ export default function WorkspacesPage() {
     }
   }
 
+  async function handleInvitationAccepted() {
+    setPageError('')
+    setNotice('')
+
+    try {
+      const updatedWorkspaces = await getWorkspaces()
+
+      setWorkspaces(updatedWorkspaces)
+
+      setSelectedWorkspace((current) => {
+        if (!current) return null
+
+        return (
+          updatedWorkspaces.find(
+            (workspace) => workspace.id === current.id,
+          ) ?? null
+        )
+      })
+
+      setNotice(
+        'Your team invitation was accepted successfully.',
+      )
+    } catch {
+      setPageError(
+        'Invitation accepted, but the workspace list could not be refreshed.',
+      )
+    }
+  }
+
   function formatDate(value: string) {
     return new Intl.DateTimeFormat(undefined, {
       dateStyle: 'medium',
@@ -215,7 +249,9 @@ export default function WorkspacesPage() {
           <span className="workspace-section-label">
             YOUR PROJECTS
           </span>
+
           <h2>All workspaces</h2>
+
           <p>
             Create and organize the environments and experiments
             that belong to your projects.
@@ -233,16 +269,26 @@ export default function WorkspacesPage() {
       </div>
 
       {pageError && (
-        <div className="workspace-message workspace-message-error" role="alert">
+        <div
+          className="workspace-message workspace-message-error"
+          role="alert"
+        >
           {pageError}
         </div>
       )}
 
       {notice && (
-        <div className="workspace-message workspace-message-success" role="status">
+        <div
+          className="workspace-message workspace-message-success"
+          role="status"
+        >
           {notice}
         </div>
       )}
+
+      <TeamInvitationAcceptance
+        onAccepted={handleInvitationAccepted}
+      />
 
       {isLoading ? (
         <section className="panel workspace-loading">
@@ -259,6 +305,7 @@ export default function WorkspacesPage() {
                 strokeWidth="1.6"
                 strokeLinejoin="round"
               />
+
               <path
                 d="M12 11v5m-2.5-2.5h5"
                 stroke="currentColor"
@@ -271,7 +318,9 @@ export default function WorkspacesPage() {
           <span className="workspace-section-label">
             GET STARTED
           </span>
+
           <h3>Your workspace starts here</h3>
+
           <p>
             Create your first workspace to organize a virtual
             environment, define scenarios, and run experiments.
@@ -305,7 +354,10 @@ export default function WorkspacesPage() {
                   key={workspace.id}
                 >
                   <div className="workspace-card-top">
-                    <div className="workspace-card-icon" aria-hidden="true">
+                    <div
+                      className="workspace-card-icon"
+                      aria-hidden="true"
+                    >
                       <svg viewBox="0 0 24 24" fill="none">
                         <path
                           d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5v-10Z"
@@ -338,7 +390,9 @@ export default function WorkspacesPage() {
                     <button
                       type="button"
                       className="workspace-view-button"
-                      onClick={() => void handleViewWorkspace(workspace)}
+                      onClick={() =>
+                        void handleViewWorkspace(workspace)
+                      }
                     >
                       View details
                     </button>
@@ -356,7 +410,9 @@ export default function WorkspacesPage() {
                     <button
                       type="button"
                       className="workspace-icon-button workspace-archive-button"
-                      onClick={() => void handleArchiveWorkspace(workspace)}
+                      onClick={() =>
+                        void handleArchiveWorkspace(workspace)
+                      }
                       disabled={archivingId === workspace.id}
                       aria-label={`Archive ${workspace.name}`}
                       title="Archive workspace"
@@ -378,7 +434,10 @@ export default function WorkspacesPage() {
                   <span className="workspace-section-label">
                     WORKSPACE DETAILS
                   </span>
-                  <span className="workspace-active-label">Active</span>
+
+                  <span className="workspace-active-label">
+                    Active
+                  </span>
                 </div>
 
                 {isDetailLoading ? (
@@ -420,13 +479,30 @@ export default function WorkspacesPage() {
                       </strong>
                     </div>
 
+                    {selectedWorkspace.team_id !== null && (
+                      <div className="workspace-detail-row">
+                        <span>Team ID</span>
+                        <strong>
+                          {selectedWorkspace.team_id}
+                        </strong>
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       className="secondary-button workspace-detail-edit"
-                      onClick={() => openEditForm(selectedWorkspace)}
+                      onClick={() =>
+                        openEditForm(selectedWorkspace)
+                      }
                     >
                       Edit workspace
                     </button>
+
+                    {selectedWorkspace.team_id !== null && (
+                      <TeamInvitationManagement
+                        teamId={selectedWorkspace.team_id}
+                      />
+                    )}
                   </>
                 )}
               </>
@@ -435,7 +511,9 @@ export default function WorkspacesPage() {
                 <span className="workspace-section-label">
                   DETAILS
                 </span>
+
                 <h3>Select a workspace</h3>
+
                 <p>
                   Choose a workspace from the list to inspect its
                   information.
@@ -459,6 +537,7 @@ export default function WorkspacesPage() {
                 <span className="workspace-section-label">
                   WORKSPACE SETUP
                 </span>
+
                 <h2 id="workspace-form-title">
                   {editingWorkspace
                     ? 'Edit workspace'
@@ -481,11 +560,14 @@ export default function WorkspacesPage() {
               <label htmlFor="workspace-name">
                 Workspace name
               </label>
+
               <input
                 id="workspace-name"
                 type="text"
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) =>
+                  setName(event.target.value)
+                }
                 placeholder="e.g. Water Allocation Study"
                 minLength={2}
                 maxLength={100}
@@ -496,10 +578,13 @@ export default function WorkspacesPage() {
               <label htmlFor="workspace-description">
                 Description <span>(optional)</span>
               </label>
+
               <textarea
                 id="workspace-description"
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) =>
+                  setDescription(event.target.value)
+                }
                 placeholder="Describe the purpose of this workspace..."
                 rows={4}
               />

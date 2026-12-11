@@ -178,3 +178,67 @@ def test_team_isolation(authenticated_client):
         team["id"] != team_id
         for team in list_response.json()
     )
+
+def test_team_leader_can_read_own_membership(authenticated_client):
+    client = authenticated_client
+
+    create_response = client.post(
+        "/api/teams",
+        json={"name": "Membership Lookup Team"},
+    )
+
+    assert create_response.status_code == 201
+    team_id = create_response.json()["id"]
+
+    response = client.get(
+        f"/api/teams/{team_id}/membership"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["team_id"] == team_id
+    assert response.json()["role"] == "leader"
+    assert response.json()["status"] == "active"
+
+
+def test_nonmember_cannot_read_team_membership(authenticated_client):
+    client = authenticated_client
+
+    create_response = client.post(
+        "/api/teams",
+        json={"name": "Membership Privacy Team"},
+    )
+
+    assert create_response.status_code == 201
+    team_id = create_response.json()["id"]
+
+    client.cookies.clear()
+
+    password = "Aether-Nonmember-Test-2026!"
+    email = "nonmember.lookup@example.com"
+
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Nonmember Lookup User",
+            "email": email,
+            "password": password,
+        },
+    )
+
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": password,
+        },
+    )
+
+    assert login.status_code == 200
+
+    response = client.get(
+        f"/api/teams/{team_id}/membership"
+    )
+
+    assert response.status_code == 404

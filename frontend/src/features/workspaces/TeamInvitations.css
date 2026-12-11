@@ -1,0 +1,246 @@
+
+.team-invitation-panel {
+  min-width: 0;
+  margin-top: 22px;
+  padding-top: 19px;
+  border-top: 1px solid var(--color-border);
+}
+
+.team-accept-panel {
+  margin: 0 0 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.team-invitation-heading h3 {
+  margin: 0 0 7px;
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.team-invitation-heading p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.team-invitation-heading strong {
+  color: var(--color-text-primary);
+  text-transform: capitalize;
+}
+
+.team-invitation-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 17px;
+}
+
+.team-invitation-form label {
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.team-invitation-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.team-invitation-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  outline: none;
+  color: var(--color-text-primary);
+  background: white;
+  font: inherit;
+  font-size: 13px;
+}
+
+.team-invitation-form input:focus {
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgb(13 148 136 / 10%);
+}
+
+.team-invitation-form button {
+  flex-shrink: 0;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.team-accept-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.team-accept-form label {
+  grid-column: 1 / -1;
+}
+
+.team-accept-form button {
+  min-height: 39px;
+}
+
+.team-created-token {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background);
+}
+
+.team-created-token strong {
+  color: var(--color-text-primary);
+  font-size: 12px;
+}
+
+.team-created-token p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.team-created-token code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-primary);
+  background: white;
+  font-size: 11px;
+  line-height: 1.6;
+  user-select: all;
+}
+
+.team-pending-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 21px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.team-pending-heading h4 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.team-pending-heading span {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.team-invitation-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.team-invitation-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.team-invitation-item > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.team-invitation-item strong {
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 12px;
+}
+
+.team-invitation-item span {
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.team-revoke-button {
+  min-height: 31px;
+  flex-shrink: 0;
+  padding: 6px 9px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  color: #b42318;
+  background: #fff7f6;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.team-revoke-button:hover {
+  border-color: #b42318;
+}
+
+.team-revoke-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.team-invitation-muted {
+  margin: 13px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.team-invitation-error,
+.team-invitation-success {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.team-invitation-error {
+  color: #b42318;
+}
+
+.team-invitation-success {
+  color: #047857;
+}
+
+@media (max-width: 650px) {
+  .team-invitation-input-row {
+    flex-direction: column;
+  }
+
+  .team-invitation-input-row button {
+    width: 100%;
+  }
+
+  .team-accept-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-accept-form button {
+    width: 100%;
+  }
+}

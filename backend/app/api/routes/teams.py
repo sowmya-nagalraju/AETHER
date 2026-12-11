@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.auth import get_current_user
 from app.db.database import get_db
 from app.models.user import User
-from app.schemas.team import TeamCreate, TeamResponse
+from app.schemas.team import TeamCreate, TeamMemberResponse, TeamResponse
 from app.services import team_service
 
 
@@ -45,6 +45,30 @@ def list_teams(
         db=db,
         user_id=current_user.id,
     )
+
+
+@router.get(
+    "/{team_id}/membership",
+    response_model=TeamMemberResponse,
+)
+def read_team_membership(
+    team_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    membership = team_service.get_team_membership(
+        db=db,
+        user_id=current_user.id,
+        team_id=team_id,
+    )
+
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active team membership not found.",
+        )
+
+    return membership
 
 
 @router.get(

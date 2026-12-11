@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,7 @@ from app.schemas.team import (
     TeamInvitationAccept,
     TeamInvitationCreate,
     TeamInvitationCreatedResponse,
+    TeamInvitationResponse,
     TeamMemberResponse,
 )
 from app.services import team_invitation_service
@@ -75,6 +77,29 @@ def create_team_invitation(
     ) as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/api/teams/{team_id}/invitations",
+    response_model=list[TeamInvitationResponse],
+)
+def list_team_invitations(
+    team_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return team_invitation_service.list_pending_invitations(
+            db=db,
+            team_id=team_id,
+            requested_by_user_id=current_user.id,
+        )
+
+    except team_invitation_service.TeamPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
 

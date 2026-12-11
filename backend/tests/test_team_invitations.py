@@ -328,3 +328,82 @@ def test_revoked_invitation_cannot_be_accepted(
     )
 
     assert accept_response.status_code == 400
+
+def test_leader_can_list_pending_invitations(authenticated_client):
+    client = authenticated_client
+
+    first_email = register_user(client, "pendingfirst")
+    second_email = register_user(client, "pendingsecond")
+    team_id = create_test_team(client)
+
+    first = client.post(
+        f"/api/teams/{team_id}/invitations",
+        json={"email": first_email},
+    )
+    second = client.post(
+        f"/api/teams/{team_id}/invitations",
+        json={"email": second_email},
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    response = client.get(
+        f"/api/teams/{team_id}/invitations"
+    )
+
+    assert response.status_code == 200
+
+    invitations = response.json()
+
+    assert len(invitations) == 2
+    assert {item["email"] for item in invitations} == {
+        first_email,
+        second_email,
+    }
+
+    for invitation in invitations:
+        assert invitation["status"] == "pending"
+        assert "token" not in invitation
+        assert "token_hash" not in invitation
+
+
+def test_team_member_cannot_list_pending_invitations(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    team_id = create_test_team(client)
+
+    member_email = register_user(client, "listmember")
+    member = db_session.execute(
+        select(User).where(User.email == member_email)
+    ).scalar_one()
+
+    db_session.add(
+        TeamMember(
+            team_id=team_id,
+            user_id=member.id,
+            role="member",
+            status="active",
+            joined_at=datetime.now(timezone.utc),
+        )
+    )
+    db_session.flush()
+
+    login_as(client, member_email)
+
+    response = client.get(
+        f"/api/teams/{team_id}/invitations"
+    )
+
+    assert response.status_code == 403
+
+
+def test_invitation_list_requires_authentication(client):
+    response = client.get(
+        "/api/teams/1/invitations"
+    )
+
+    assert response.status_code == 401

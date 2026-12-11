@@ -84,3 +84,25 @@ def get_team(
     )
 
     return db.scalar(statement)
+
+
+def get_team_membership(
+    db: Session,
+    user_id: int,
+    team_id: int,
+) -> TeamMember | None:
+    statement = (
+        select(TeamMember)
+        .join(
+            Team,
+            Team.id == TeamMember.team_id,
+        )
+        .where(
+            TeamMember.team_id == team_id,
+            TeamMember.user_id == user_id,
+            TeamMember.status == "active",
+            Team.is_archived.is_(False),
+        )
+    )
+
+    return db.scalar(statement)

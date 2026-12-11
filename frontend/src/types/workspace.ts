@@ -4,6 +4,7 @@ export interface Workspace {
   name: string
   description: string | null
   owner_id: number
+  team_id: number | null
   is_archived: boolean
   created_at: string
   updated_at: string
