@@ -12,11 +12,12 @@ from app.models.environment_version import EnvironmentVersion
 from app.models.experiment import Experiment
 from app.models.strategy_proposal import StrategyProposal
 from app.models.workspace import Workspace
-from app.simulation.snapshot_builder import build_water_allocation_snapshot
+from app.services.audit_service import record_audit_event
 from app.services.workspace_access_service import (
     workspace_access_condition,
     workspace_management_condition,
 )
+from app.simulation.snapshot_builder import build_water_allocation_snapshot
 
 
 def _owned_experiment_statement(
@@ -100,6 +101,44 @@ def generate_proposals(
 
     try:
         db.add_all(proposals)
+        db.flush()
+
+        workspace_id = db.scalar(
+            select(Environment.workspace_id)
+            .join(
+                EnvironmentVersion,
+                EnvironmentVersion.environment_id == Environment.id,
+            )
+            .where(
+                EnvironmentVersion.id == experiment.environment_version_id,
+            )
+        )
+
+        if workspace_id is None:
+            raise RuntimeError(
+                "Could not determine the experiment workspace."
+            )
+
+        for proposal in proposals:
+            record_audit_event(
+                db,
+                workspace_id=workspace_id,
+                actor_id=owner_id,
+                action="strategy_proposal.generated",
+                resource_type="StrategyProposal",
+                resource_id=proposal.id,
+                description=(
+                    f"Generated strategy proposal "
+                    f"'{proposal.strategy_name}' "
+                    f"for experiment '{experiment.name}'."
+                ),
+                metadata={
+                    "experiment_id": experiment.id,
+                    "strategy_key": proposal.strategy_key,
+                    "strategy_name": proposal.strategy_name,
+                },
+            )
+
         db.commit()
 
         for proposal in proposals:
@@ -180,16 +219,57 @@ def decide_proposal(
         proposal.status = "approved"
         proposal.approved_by_user_id = user_id
         proposal.approved_at = now
+        audit_action = "strategy_proposal.approved"
+        audit_description = (
+            f"Approved strategy proposal '{proposal.strategy_name}' "
+            f"for experiment '{experiment.name}'."
+        )
 
     elif decision == "reject":
         proposal.status = "rejected"
         proposal.rejected_by_user_id = user_id
         proposal.rejected_at = now
+        audit_action = "strategy_proposal.rejected"
+        audit_description = (
+            f"Rejected strategy proposal '{proposal.strategy_name}' "
+            f"for experiment '{experiment.name}'."
+        )
 
     else:
         raise ValueError("Unsupported proposal decision.")
 
     try:
+        workspace_id = db.scalar(
+            select(Environment.workspace_id)
+            .join(
+                EnvironmentVersion,
+                EnvironmentVersion.environment_id == Environment.id,
+            )
+            .where(
+                EnvironmentVersion.id == experiment.environment_version_id,
+            )
+        )
+
+        if workspace_id is None:
+            raise RuntimeError(
+                "Could not determine the experiment workspace."
+            )
+
+        record_audit_event(
+            db,
+            workspace_id=workspace_id,
+            actor_id=user_id,
+            action=audit_action,
+            resource_type="StrategyProposal",
+            resource_id=proposal.id,
+            description=audit_description,
+            metadata={
+                "experiment_id": experiment.id,
+                "strategy_key": proposal.strategy_key,
+                "strategy_name": proposal.strategy_name,
+            },
+        )
+
         db.commit()
         db.refresh(proposal)
 

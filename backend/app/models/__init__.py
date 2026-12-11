@@ -12,8 +12,10 @@ from app.models.team_invitation import TeamInvitation
 from app.models.team_member import TeamMember
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.audit_log import AuditLog
 
 __all__ = [
+    "AuditLog",
     "AuthSession",
     "Environment",
     "EnvironmentEntity",

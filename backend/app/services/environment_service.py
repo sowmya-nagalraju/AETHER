@@ -10,6 +10,7 @@ from app.models.environment_resource import EnvironmentResource
 from app.models.environment_version import EnvironmentVersion
 from app.models.workspace import Workspace
 from app.schemas.environment import EnvironmentCreate, EnvironmentUpdate
+from app.services.audit_service import record_audit_event
 from app.services.workspace_access_service import workspace_access_condition
 
 
@@ -48,6 +49,17 @@ def create_environment(
         )
 
         db.add(initial_version)
+
+        record_audit_event(
+            db,
+            workspace_id=workspace.id,
+            actor_id=owner_id,
+            action="environment.created",
+            resource_type="Environment",
+            resource_id=environment.id,
+            description=f"Created environment '{environment.name}'.",
+        )
+
         db.commit()
         db.refresh(environment)
 
@@ -280,6 +292,22 @@ def update_environment(
         environment.name = new_name
         environment.description = new_description
 
+        record_audit_event(
+            db,
+            workspace_id=environment.workspace_id,
+            actor_id=owner_id,
+            action="environment.version_created",
+            resource_type="Environment",
+            resource_id=environment.id,
+            description=(
+                f"Created version {new_version.version_number} "
+                f"of environment '{environment.name}'."
+            ),
+            metadata={
+                "version_number": new_version.version_number,
+            },
+        )
+
         db.commit()
         db.refresh(environment)
 
@@ -315,6 +343,17 @@ def archive_environment(
 
     try:
         environment.is_archived = True
+
+        record_audit_event(
+            db,
+            workspace_id=environment.workspace_id,
+            actor_id=owner_id,
+            action="environment.archived",
+            resource_type="Environment",
+            resource_id=environment.id,
+            description=f"Archived environment '{environment.name}'.",
+        )
+
         db.commit()
         db.refresh(environment)
 
@@ -374,6 +413,17 @@ def restore_environment(
 
     try:
         environment.is_archived = False
+
+        record_audit_event(
+            db,
+            workspace_id=environment.workspace_id,
+            actor_id=owner_id,
+            action="environment.restored",
+            resource_type="Environment",
+            resource_id=environment.id,
+            description=f"Restored environment '{environment.name}'.",
+        )
+
         db.commit()
         db.refresh(environment)
 

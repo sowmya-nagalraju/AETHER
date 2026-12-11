@@ -6,6 +6,7 @@ from app.models.team import Team
 from app.models.team_member import TeamMember
 from app.models.workspace import Workspace
 from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
+from app.services.audit_service import record_audit_event
 from app.services.workspace_access_service import (
     workspace_access_condition,
     workspace_management_condition,
@@ -44,6 +45,18 @@ def create_workspace(
 
     try:
         db.add(workspace)
+        db.flush()
+
+        record_audit_event(
+            db,
+            workspace_id=workspace.id,
+            actor_id=owner_id,
+            action="workspace.created",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            description=f"Created workspace '{workspace.name}'.",
+        )
+
         db.commit()
         db.refresh(workspace)
     except Exception:
@@ -122,6 +135,17 @@ def update_workspace(
         setattr(workspace, field, value)
 
     try:
+        record_audit_event(
+            db,
+            workspace_id=workspace.id,
+            actor_id=owner_id,
+            action="workspace.updated",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            description=f"Updated workspace '{workspace.name}'.",
+            metadata={"updated_fields": sorted(update_data.keys())},
+        )
+
         db.commit()
         db.refresh(workspace)
     except Exception:
@@ -150,6 +174,16 @@ def archive_workspace(
     workspace.is_archived = True
 
     try:
+        record_audit_event(
+            db,
+            workspace_id=workspace.id,
+            actor_id=owner_id,
+            action="workspace.archived",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            description=f"Archived workspace '{workspace.name}'.",
+        )
+
         db.commit()
         db.refresh(workspace)
     except Exception:
@@ -178,6 +212,16 @@ def restore_workspace(
     workspace.is_archived = False
 
     try:
+        record_audit_event(
+            db,
+            workspace_id=workspace.id,
+            actor_id=owner_id,
+            action="workspace.restored",
+            resource_type="Workspace",
+            resource_id=workspace.id,
+            description=f"Restored workspace '{workspace.name}'.",
+        )
+
         db.commit()
         db.refresh(workspace)
     except Exception:

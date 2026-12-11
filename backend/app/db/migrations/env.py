@@ -7,7 +7,7 @@ from sqlalchemy import engine_from_config, pool
 from app.db.database import Base, DATABASE_URL
 
 
-from app.models import Workspace
+from app import models
 
 config = context.config
 

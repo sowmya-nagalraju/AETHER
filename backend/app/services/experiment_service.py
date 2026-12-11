@@ -10,6 +10,7 @@ from app.models.simulation_run import SimulationRun
 from app.models.strategy_proposal import StrategyProposal
 from app.models.workspace import Workspace
 from app.schemas.experiment import ExperimentCreate
+from app.services.audit_service import record_audit_event
 from app.services.workspace_access_service import workspace_access_condition
 from app.simulation.evaluation import (
     EVALUATION_VERSION,
@@ -74,17 +75,44 @@ def create_experiment(
     if version is None:
         return None
 
+    workspace_id = db.scalar(
+        select(Environment.workspace_id).where(
+            Environment.id == version.environment_id,
+        )
+    )
+
+    if workspace_id is None:
+        return None
+
     experiment = Experiment(
         environment_version_id=version.id,
         name=experiment_data.name,
         description=experiment_data.description,
     )
 
-    db.add(experiment)
-    db.commit()
-    db.refresh(experiment)
+    try:
+        db.add(experiment)
+        db.flush()
+
+        record_audit_event(
+            db,
+            workspace_id=workspace_id,
+            actor_id=owner_id,
+            action="experiment.created",
+            resource_type="Experiment",
+            resource_id=experiment.id,
+            description=f"Created experiment '{experiment.name}'.",
+        )
+
+        db.commit()
+        db.refresh(experiment)
+
+    except Exception:
+        db.rollback()
+        raise
 
     return experiment
+
 
 
 def get_experiments(
@@ -167,6 +195,22 @@ def create_simulation_run(
         simulation_horizon_hours=simulation_horizon_hours,
     )
 
+    workspace_id = db.scalar(
+        select(Environment.workspace_id)
+        .join(
+            EnvironmentVersion,
+            EnvironmentVersion.environment_id == Environment.id,
+        )
+        .where(
+            EnvironmentVersion.id == experiment.environment_version_id,
+        )
+    )
+
+    if workspace_id is None:
+        raise RuntimeError(
+            "Workspace not found for simulation environment."
+        )
+
     last_run_number = db.scalar(
         select(func.max(SimulationRun.run_number)).where(
             SimulationRun.experiment_id == experiment_id
@@ -205,6 +249,25 @@ def create_simulation_run(
         run.error_message = "Simulation execution failed."
 
     run.completed_at = datetime.now(timezone.utc)
+
+    record_audit_event(
+        db,
+        workspace_id=workspace_id,
+        actor_id=owner_id,
+        action=f"simulation_run.{run.status}",
+        resource_type="SimulationRun",
+        resource_id=run.id,
+        description=(
+            f"Simulation run {run.run_number} for experiment "
+            f"'{experiment.name}' {run.status}."
+        ),
+        metadata={
+            "experiment_id": experiment.id,
+            "strategy_proposal_id": proposal.id,
+            "run_number": run.run_number,
+            "strategy_name": run.strategy_name,
+        },
+    )
 
     db.commit()
     db.refresh(run)
