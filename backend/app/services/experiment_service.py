@@ -1,6 +1,5 @@
-
 from datetime import datetime, timezone
-from app.models.strategy_proposal import StrategyProposal
+
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -8,19 +7,23 @@ from app.models.environment import Environment
 from app.models.environment_version import EnvironmentVersion
 from app.models.experiment import Experiment
 from app.models.simulation_run import SimulationRun
+from app.models.strategy_proposal import StrategyProposal
 from app.models.workspace import Workspace
 from app.schemas.experiment import ExperimentCreate
+from app.services.workspace_access_service import workspace_access_condition
 from app.simulation.evaluation import (
     EVALUATION_VERSION,
     evaluate_water_allocation,
 )
+from app.simulation.snapshot_builder import build_water_allocation_snapshot
 from app.simulation.strategies import (
     STRATEGY_METADATA,
     StrategyKey,
     run_water_allocation_strategy,
 )
-from app.simulation.snapshot_builder import build_water_allocation_snapshot
+
 ENGINE_VERSION = STRATEGY_METADATA["priority_first"]["engine_version"]
+
 
 def _owned_experiment_statement(owner_id: int) -> Select[tuple[Experiment]]:
     return (
@@ -38,7 +41,7 @@ def _owned_experiment_statement(owner_id: int) -> Select[tuple[Experiment]]:
             Environment.workspace_id == Workspace.id,
         )
         .where(
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -62,7 +65,7 @@ def create_experiment(
         )
         .where(
             EnvironmentVersion.id == experiment_data.environment_version_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )

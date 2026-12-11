@@ -1,9 +1,11 @@
+
 from datetime import datetime
 from typing import Annotated
 
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     StringConstraints,
     model_validator,
 )
@@ -31,6 +33,7 @@ WorkspaceDescription = Annotated[
 class WorkspaceCreate(BaseModel):
     name: WorkspaceName
     description: WorkspaceDescription = None
+    team_id: int | None = Field(default=None, gt=0)
 
 
 class WorkspaceUpdate(BaseModel):
@@ -55,6 +58,7 @@ class WorkspaceResponse(BaseModel):
     name: str
     description: str | None
     owner_id: int
+    team_id: int | None
     is_archived: bool
     created_at: datetime
     updated_at: datetime

@@ -10,6 +10,7 @@ from app.models.environment_resource import EnvironmentResource
 from app.models.environment_version import EnvironmentVersion
 from app.models.workspace import Workspace
 from app.schemas.environment import EnvironmentCreate, EnvironmentUpdate
+from app.services.workspace_access_service import workspace_access_condition
 
 
 def create_environment(
@@ -19,7 +20,7 @@ def create_environment(
 ) -> Environment | None:
     workspace_statement = select(Workspace).where(
         Workspace.id == environment_data.workspace_id,
-        Workspace.owner_id == owner_id,
+        workspace_access_condition(owner_id),
         Workspace.is_archived.is_(False),
     )
 
@@ -70,7 +71,7 @@ def get_environments(
         )
         .where(
             Environment.workspace_id == workspace_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -93,7 +94,7 @@ def get_environment(
         )
         .where(
             Environment.id == environment_id,
-            Workspace.owner_id == owner_id,
+           workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -132,7 +133,7 @@ def update_environment(
         )
         .where(
             Environment.id == environment_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -301,7 +302,7 @@ def archive_environment(
         )
         .where(
             Environment.id == environment_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )

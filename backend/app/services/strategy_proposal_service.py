@@ -13,9 +13,22 @@ from app.models.experiment import Experiment
 from app.models.strategy_proposal import StrategyProposal
 from app.models.workspace import Workspace
 from app.simulation.snapshot_builder import build_water_allocation_snapshot
+from app.services.workspace_access_service import (
+    workspace_access_condition,
+    workspace_management_condition,
+)
 
 
-def _owned_experiment_statement(owner_id: int):
+def _owned_experiment_statement(
+    owner_id: int,
+    management: bool = False,
+):
+    access_condition = (
+        workspace_management_condition(owner_id)
+        if management
+        else workspace_access_condition(owner_id)
+    )
+
     return (
         select(Experiment)
         .join(
@@ -31,7 +44,7 @@ def _owned_experiment_statement(owner_id: int):
             Environment.workspace_id == Workspace.id,
         )
         .where(
-            Workspace.owner_id == owner_id,
+            access_condition,
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -135,8 +148,10 @@ def decide_proposal(
     user_id: int,
 ) -> StrategyProposal | None:
     experiment = db.scalar(
-        _owned_experiment_statement(owner_id)
-        .where(Experiment.id == experiment_id)
+        _owned_experiment_statement(
+            owner_id,
+            management=True,
+        ).where(Experiment.id == experiment_id)
     )
 
     if experiment is None:

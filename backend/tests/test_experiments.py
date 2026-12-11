@@ -1,6 +1,9 @@
 
 import pytest
-
+from app.models.team import Team
+from app.models.team_member import TeamMember
+from app.models.user import User
+from app.models.workspace import Workspace
 from tests.test_simulation_snapshot_builder import create_simulation_world
 
 
@@ -1320,3 +1323,181 @@ def test_same_approved_proposal_can_be_executed_multiple_times(
         first_data["id"],
         second_data["id"],
     }
+def test_team_member_can_generate_and_read_proposals_but_only_leader_can_decide(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    # -----------------------------------------------------
+    # Create the leader's simulation environment.
+    # -----------------------------------------------------
+
+    world = create_simulation_world(
+        client,
+        db_session,
+    )
+
+    leader = db_session.query(User).filter_by(
+        email="workspace.test@example.com",
+    ).one()
+
+    team = Team(
+        name="Proposal Approval Team",
+        creator_id=leader.id,
+    )
+
+    db_session.add(team)
+    db_session.flush()
+
+    db_session.add(
+        TeamMember(
+            team_id=team.id,
+            user_id=leader.id,
+            role="leader",
+            status="active",
+        )
+    )
+
+    workspace = db_session.query(Workspace).filter_by(
+        owner_id=leader.id,
+    ).one()
+
+    workspace.team_id = team.id
+    db_session.flush()
+
+    # -----------------------------------------------------
+    # Create an experiment in the shared workspace.
+    # -----------------------------------------------------
+
+    experiment_response = create_test_experiment(
+        client,
+        world["version_id"],
+        "Shared Team Proposal Experiment",
+    )
+
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    # -----------------------------------------------------
+    # Register and authenticate a team member.
+    # -----------------------------------------------------
+
+    client.cookies.clear()
+
+    member_email = "proposal.team.member@example.com"
+    member_password = "Aether-Proposal-Member-2026!"
+
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Proposal Team Member",
+            "email": member_email,
+            "password": member_password,
+        },
+    )
+
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": member_email,
+            "password": member_password,
+        },
+    )
+
+    assert login.status_code == 200
+
+    member = db_session.query(User).filter_by(
+        email=member_email,
+    ).one()
+
+    db_session.add(
+        TeamMember(
+            team_id=team.id,
+            user_id=member.id,
+            role="member",
+            status="active",
+        )
+    )
+
+    db_session.flush()
+
+    # -----------------------------------------------------
+    # Active member can generate and read proposals.
+    # -----------------------------------------------------
+
+    generated = client.post(
+        f"/api/experiments/{experiment_id}/proposals",
+        json={"simulation_horizon_hours": 24},
+    )
+
+    assert generated.status_code == 201, generated.text
+
+    proposals = generated.json()
+
+    assert len(proposals) >= 2
+
+    listed = client.get(
+        f"/api/experiments/{experiment_id}/proposals"
+    )
+
+    assert listed.status_code == 200
+    assert len(listed.json()) == len(proposals)
+
+    first_proposal_id = proposals[0]["id"]
+    second_proposal_id = proposals[1]["id"]
+
+    # -----------------------------------------------------
+    # Active member cannot approve or reject proposals.
+    # -----------------------------------------------------
+
+    member_approval = client.post(
+        f"/api/experiments/{experiment_id}/proposals/"
+        f"{first_proposal_id}/approve"
+    )
+
+    assert member_approval.status_code == 404
+
+    member_rejection = client.post(
+        f"/api/experiments/{experiment_id}/proposals/"
+        f"{second_proposal_id}/reject"
+    )
+
+    assert member_rejection.status_code == 404
+
+    # -----------------------------------------------------
+    # Team leader retains approval and rejection authority.
+    # -----------------------------------------------------
+
+    client.cookies.clear()
+
+    leader_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "workspace.test@example.com",
+            "password": "Aether-Workspace-Test-2026!",
+        },
+    )
+
+    assert leader_login.status_code == 200
+
+    leader_approval = client.post(
+        f"/api/experiments/{experiment_id}/proposals/"
+        f"{first_proposal_id}/approve"
+    )
+
+    assert leader_approval.status_code == 200
+    assert leader_approval.json()["status"] == "approved"
+    assert leader_approval.json()["approved_by_user_id"] == leader.id
+
+    leader_rejection = client.post(
+        f"/api/experiments/{experiment_id}/proposals/"
+        f"{second_proposal_id}/reject"
+    )
+
+    assert leader_rejection.status_code == 200
+    assert leader_rejection.json()["status"] == "rejected"
+    assert leader_rejection.json()["rejected_by_user_id"] == leader.id

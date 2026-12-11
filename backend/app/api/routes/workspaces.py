@@ -29,11 +29,19 @@ def create_workspace(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return workspace_service.create_workspace(
+    workspace = workspace_service.create_workspace(
         db=db,
         owner_id=current_user.id,
         workspace_data=workspace_data,
     )
+
+    if workspace is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only active team leaders can create team workspaces.",
+        )
+
+    return workspace
 
 
 @router.get(

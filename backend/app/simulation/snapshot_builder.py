@@ -1,4 +1,3 @@
-
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
@@ -10,6 +9,7 @@ from app.models.environment_relationship import EnvironmentRelationship
 from app.models.environment_resource import EnvironmentResource
 from app.models.environment_version import EnvironmentVersion
 from app.models.workspace import Workspace
+from app.services.workspace_access_service import workspace_access_condition
 from app.simulation.contracts import (
     DemandInput,
     ReservoirInput,
@@ -65,7 +65,7 @@ def build_water_allocation_snapshot(
     simulation_horizon_hours: int = 24,
 ) -> WaterAllocationInput:
     """
-    Build a deterministic, owner-scoped snapshot from an immutable
+    Build a deterministic, workspace-accessible snapshot from an immutable
     environment version.
 
     This function reads the World Model only. It does not modify
@@ -84,7 +84,7 @@ def build_water_allocation_snapshot(
         )
         .where(
             EnvironmentVersion.id == environment_version_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )

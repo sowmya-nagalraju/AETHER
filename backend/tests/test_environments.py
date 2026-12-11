@@ -1,4 +1,72 @@
+from app.models.team import Team
+from app.models.team_member import TeamMember
+from app.models.user import User
+def register_environment_user(client, full_name, email, password):
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": full_name,
+            "email": email,
+            "password": password,
+        },
+    )
 
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": password,
+        },
+    )
+
+    assert login.status_code == 200
+
+
+def create_shared_environment_test_team(
+    db_session,
+    leader_id,
+):
+    team = Team(
+        name="Shared Environment Team",
+        creator_id=leader_id,
+    )
+
+    db_session.add(team)
+    db_session.flush()
+
+    db_session.add(
+        TeamMember(
+            team_id=team.id,
+            user_id=leader_id,
+            role="leader",
+            status="active",
+        )
+    )
+
+    db_session.flush()
+
+    return team
+
+
+def add_environment_team_member(
+    db_session,
+    team_id,
+    user_id,
+    status="active",
+):
+    membership = TeamMember(
+        team_id=team_id,
+        user_id=user_id,
+        role="member",
+        status=status,
+    )
+
+    db_session.add(membership)
+    db_session.flush()
+
+    return membership
 def create_test_workspace(client, name="Water Allocation"):
     response = client.post(
         "/api/workspaces",
@@ -539,3 +607,255 @@ def test_update_environment_clones_world_model_records(
     assert new_relationship["attributes"] == {
         "flow": "primary",
     }
+
+def test_active_team_member_can_manage_shared_environment(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    owner = db_session.query(User).filter_by(
+        email="workspace.test@example.com"
+    ).one()
+
+    team = create_shared_environment_test_team(
+        db_session,
+        owner.id,
+    )
+
+    workspace_response = client.post(
+        "/api/workspaces",
+        json={
+            "name": "Shared Environment Workspace",
+            "team_id": team.id,
+        },
+    )
+
+    assert workspace_response.status_code == 201
+
+    workspace_id = workspace_response.json()["id"]
+
+    client.cookies.clear()
+
+    member_password = "Aether-Shared-Environment-2026!"
+
+    register_environment_user(
+        client,
+        "Shared Environment Member",
+        "shared.environment.member@example.com",
+        member_password,
+    )
+
+    member = db_session.query(User).filter_by(
+        email="shared.environment.member@example.com"
+    ).one()
+
+    add_environment_team_member(
+        db_session,
+        team.id,
+        member.id,
+    )
+
+    create_response = create_test_environment(
+        client,
+        workspace_id,
+        "Member Created Environment",
+    )
+
+    assert create_response.status_code == 201
+
+    environment_id = create_response.json()["id"]
+
+    list_response = client.get(
+        "/api/environments",
+        params={"workspace_id": workspace_id},
+    )
+
+    assert list_response.status_code == 200
+    assert any(
+        item["id"] == environment_id
+        for item in list_response.json()
+    )
+
+    read_response = client.get(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert read_response.status_code == 200
+    assert len(read_response.json()["versions"]) == 1
+
+    history_response = client.get(
+        f"/api/environments/{environment_id}/versions"
+    )
+
+    assert history_response.status_code == 200
+    assert len(history_response.json()) == 1
+
+    update_response = client.patch(
+        f"/api/environments/{environment_id}",
+        json={
+            "name": "Member Updated Environment",
+        },
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.json()["name"] == (
+        "Member Updated Environment"
+    )
+
+    archive_response = client.delete(
+        f"/api/environments/{environment_id}"
+    )
+
+    assert archive_response.status_code == 200
+    assert archive_response.json()["is_archived"] is True
+
+
+def test_nonmember_cannot_access_shared_environment(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    owner = db_session.query(User).filter_by(
+        email="workspace.test@example.com"
+    ).one()
+
+    team = create_shared_environment_test_team(
+        db_session,
+        owner.id,
+    )
+
+    workspace_response = client.post(
+        "/api/workspaces",
+        json={
+            "name": "Private Team Environment Workspace",
+            "team_id": team.id,
+        },
+    )
+
+    assert workspace_response.status_code == 201
+
+    workspace_id = workspace_response.json()["id"]
+
+    environment_response = create_test_environment(
+        client,
+        workspace_id,
+    )
+
+    assert environment_response.status_code == 201
+
+    environment_id = environment_response.json()["id"]
+
+    client.cookies.clear()
+
+    register_environment_user(
+        client,
+        "Environment Outsider",
+        "environment.outsider@example.com",
+        "Aether-Environment-Outsider-2026!",
+    )
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        "/api/environments",
+        params={"workspace_id": workspace_id},
+    ).json() == []
+
+    assert client.patch(
+        f"/api/environments/{environment_id}",
+        json={"name": "Unauthorized Change"},
+    ).status_code == 404
+
+    assert client.delete(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert create_test_environment(
+        client,
+        workspace_id,
+    ).status_code == 404
+
+
+def test_removed_team_member_loses_environment_access(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    owner = db_session.query(User).filter_by(
+        email="workspace.test@example.com"
+    ).one()
+
+    team = create_shared_environment_test_team(
+        db_session,
+        owner.id,
+    )
+
+    workspace_response = client.post(
+        "/api/workspaces",
+        json={
+            "name": "Removed Member Workspace",
+            "team_id": team.id,
+        },
+    )
+
+    assert workspace_response.status_code == 201
+
+    workspace_id = workspace_response.json()["id"]
+
+    environment_response = create_test_environment(
+        client,
+        workspace_id,
+    )
+
+    assert environment_response.status_code == 201
+
+    environment_id = environment_response.json()["id"]
+
+    client.cookies.clear()
+
+    register_environment_user(
+        client,
+        "Removed Environment Member",
+        "removed.environment.member@example.com",
+        "Aether-Removed-Environment-2026!",
+    )
+
+    member = db_session.query(User).filter_by(
+        email="removed.environment.member@example.com"
+    ).one()
+
+    membership = add_environment_team_member(
+        db_session,
+        team.id,
+        member.id,
+    )
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 200
+
+    membership.status = "removed"
+    db_session.flush()
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        "/api/environments",
+        params={"workspace_id": workspace_id},
+    ).json() == []
+
+    assert client.patch(
+        f"/api/environments/{environment_id}",
+        json={"name": "Unauthorized Change"},
+    ).status_code == 404
+
+    assert client.delete(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
