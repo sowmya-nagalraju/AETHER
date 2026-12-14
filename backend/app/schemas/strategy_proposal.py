@@ -47,6 +47,8 @@ class StrategyProposalResponse(BaseModel):
         "rejected",
     ]
 
+    created_by_user_id: int | None
+
     approved_by_user_id: int | None
     approved_at: datetime | None
 

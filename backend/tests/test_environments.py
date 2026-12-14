@@ -712,6 +712,169 @@ def test_active_team_member_can_manage_shared_environment(
     assert archive_response.json()["is_archived"] is True
 
 
+def test_left_team_member_cannot_access_shared_environment(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    owner = db_session.query(User).filter_by(
+        email="workspace.test@example.com"
+    ).one()
+
+    team = create_shared_environment_test_team(
+        db_session,
+        owner.id,
+    )
+
+    workspace_response = client.post(
+        "/api/workspaces",
+        json={
+            "name": "Inactive Member Workspace",
+            "team_id": team.id,
+        },
+    )
+
+    assert workspace_response.status_code == 201
+    workspace_id = workspace_response.json()["id"]
+
+    environment_response = create_test_environment(
+        client,
+        workspace_id,
+        "Inactive Member Environment",
+    )
+
+    assert environment_response.status_code == 201
+    environment_id = environment_response.json()["id"]
+
+    client.cookies.clear()
+
+    register_environment_user(
+        client,
+        "Inactive Environment Member",
+        "inactive.environment.member@example.com",
+        "Aether-Inactive-Environment-2026!",
+    )
+
+    member = db_session.query(User).filter_by(
+        email="inactive.environment.member@example.com"
+    ).one()
+
+    add_environment_team_member(
+        db_session,
+        team.id,
+        member.id,
+        status="left",
+    )
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        f"/api/environments/{environment_id}/versions"
+    ).status_code == 404
+
+    assert client.get(
+        "/api/environments",
+        params={"workspace_id": workspace_id},
+    ).json() == []
+
+    assert client.patch(
+        f"/api/environments/{environment_id}",
+        json={"name": "Unauthorized Change"},
+    ).status_code == 404
+
+    assert client.delete(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+def test_archived_team_member_cannot_access_shared_environment(
+    authenticated_client,
+    db_session,
+):
+    client = authenticated_client
+
+    owner = db_session.query(User).filter_by(
+        email="workspace.test@example.com"
+    ).one()
+
+    team = create_shared_environment_test_team(
+        db_session,
+        owner.id,
+    )
+
+    workspace_response = client.post(
+        "/api/workspaces",
+        json={
+            "name": "Archived Team Workspace",
+            "team_id": team.id,
+        },
+    )
+
+    assert workspace_response.status_code == 201
+    workspace_id = workspace_response.json()["id"]
+
+    environment_response = create_test_environment(
+        client,
+        workspace_id,
+        "Archived Team Environment",
+    )
+
+    assert environment_response.status_code == 201
+    environment_id = environment_response.json()["id"]
+
+    client.cookies.clear()
+
+    register_environment_user(
+        client,
+        "Archived Team Member",
+        "archived.team.member@example.com",
+        "Aether-Archived-Team-2026!",
+    )
+
+    member = db_session.query(User).filter_by(
+        email="archived.team.member@example.com"
+    ).one()
+
+    membership = add_environment_team_member(
+        db_session,
+        team.id,
+        member.id,
+        status="active",
+    )
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 200
+
+    team.is_archived = True
+    db_session.flush()
+
+    assert membership.status == "active"
+
+    assert client.get(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        f"/api/environments/{environment_id}/versions"
+    ).status_code == 404
+
+    assert client.get(
+        "/api/environments",
+        params={"workspace_id": workspace_id},
+    ).json() == []
+
+    assert client.patch(
+        f"/api/environments/{environment_id}",
+        json={"name": "Unauthorized Change"},
+    ).status_code == 404
+
+    assert client.delete(
+        f"/api/environments/{environment_id}"
+    ).status_code == 404
+
 def test_nonmember_cannot_access_shared_environment(
     authenticated_client,
     db_session,
@@ -759,6 +922,10 @@ def test_nonmember_cannot_access_shared_environment(
 
     assert client.get(
         f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        f"/api/environments/{environment_id}/versions"
     ).status_code == 404
 
     assert client.get(
@@ -845,6 +1012,10 @@ def test_removed_team_member_loses_environment_access(
 
     assert client.get(
         f"/api/environments/{environment_id}"
+    ).status_code == 404
+
+    assert client.get(
+        f"/api/environments/{environment_id}/versions"
     ).status_code == 404
 
     assert client.get(

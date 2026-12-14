@@ -1,13 +1,22 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import EnvironmentsPage from './features/environments/EnvironmentsPage'
 import { useAuth } from './context/useAuth'
 import AuthPage from './features/auth/AuthPage'
 import WorkspacesPage from './features/workspaces/WorkspacesPage'
+import NotificationCenter from './features/notifications/NotificationCenter'
 import type {
   Environment,
   EnvironmentVersion,
 } from './types/environment'
+import type { AuditEvent } from './types/audit'
+import type { Workspace } from './types/workspace'
+import type { Environment as EnvironmentRecord } from './types/environment'
+import type { ExperimentResponse } from './features/experiments/simulationTypes'
+import { getWorkspaces } from './api/workspaces'
+import { getEnvironments } from './api/environments'
+import { getExperiments, getExperiment } from './api/experiments'
+import { getWorkspaceActivity } from './api/audit'
 import './App.css'
 import WorldModelPage from './features/world-model/WorldModelPage'
 import ExperimentsPage from './features/experiments/ExperimentsPage'
@@ -24,6 +33,7 @@ type Section =
   | 'History'
   | 'Settings'
   | 'Account'
+
 const navigation: { label: Section; icon: string }[] = [
   { label: 'Overview', icon: 'grid' },
   { label: 'Workspaces', icon: 'folder' },
@@ -33,6 +43,22 @@ const navigation: { label: Section; icon: string }[] = [
   { label: 'Agents', icon: 'nodes' },
   { label: 'History', icon: 'history' },
 ]
+
+interface DashboardData {
+  workspaces: Workspace[]
+  environments: EnvironmentRecord[]
+  experiments: ExperimentResponse[]
+  completedRuns: number
+  activities: AuditEvent[]
+}
+
+const emptyDashboardData: DashboardData = {
+  workspaces: [],
+  environments: [],
+  experiments: [],
+  completedRuns: 0,
+  activities: [],
+}
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const common = {
@@ -50,58 +76,40 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
   switch (name) {
     case 'grid':
       return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-
     case 'folder':
       return <svg {...common}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H10l2 2h7.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" /><path d="M3 10h18" /></svg>
-
     case 'globe':
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></svg>
-
     case 'flask':
       return <svg {...common}><path d="M9 3h6M10 3v6l-5.5 9.2A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.8L14 9V3" /><path d="M8 15h8" /></svg>
-
     case 'nodes':
       return <svg {...common}><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="18" r="2.5" /><circle cx="19" cy="18" r="2.5" /><path d="m10.8 7.2-4.5 8.5m6.9-8.5 4.5 8.5M7.5 18h9" /></svg>
-
     case 'history':
       return <svg {...common}><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5m4-1v5l3 2" /></svg>
-
     case 'settings':
       return <svg {...common}><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z" /></svg>
-
     case 'user':
       return <svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
-
     case 'plus':
       return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>
-
     case 'chevron':
       return <svg {...common}><path d="m9 18 6-6-6-6" /></svg>
-
     case 'menu':
       return <svg {...common}><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-
     case 'close':
       return <svg {...common}><path d="m18 6-12 12M6 6l12 12" /></svg>
-
     case 'search':
       return <svg {...common}><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
-
     case 'bell':
       return <svg {...common}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4" /></svg>
-
     case 'spark':
       return <svg {...common}><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2zM19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1z" /></svg>
-
     case 'activity':
       return <svg {...common}><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
-
     case 'clock':
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-
     case 'shield':
       return <svg {...common}><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></svg>
-
     default:
       return null
   }
@@ -112,17 +120,110 @@ function Dashboard() {
 
   const [activeSection, setActiveSection] = useState<Section>('Overview')
   const [requestedExperimentId, setRequestedExperimentId] =
-  useState<number | null>(null)
+    useState<number | null>(null)
   const [requestedRunId, setRequestedRunId] =
-  useState<number | null>(null)
+    useState<number | null>(null)
   const [worldModelContext, setWorldModelContext] = useState<{
-  environment: Environment
-  version: EnvironmentVersion
-} | null>(null)
+    environment: Environment
+    version: EnvironmentVersion
+  } | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+
+  const [dashboardData, setDashboardData] =
+    useState<DashboardData>(emptyDashboardData)
+  const [dashboardLoading, setDashboardLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadDashboard() {
+      setDashboardLoading(true)
+      setDashboardError('')
+
+      try {
+        const [workspaces, experiments] = await Promise.all([
+          getWorkspaces(),
+          getExperiments(),
+        ])
+
+        const environmentResults = await Promise.allSettled(
+          workspaces.map((workspace) => getEnvironments(workspace.id)),
+        )
+
+        const environments = environmentResults.flatMap((result) =>
+          result.status === 'fulfilled' ? result.value : [],
+        )
+
+        const experimentResults = await Promise.allSettled(
+          experiments.map((experiment) => getExperiment(experiment.id)),
+        )
+
+        const completedRuns = experimentResults.reduce((total, result) => {
+          if (result.status !== 'fulfilled') return total
+          return total + result.value.runs.filter(
+            (run) => run.status === 'completed' && run.output !== null,
+          ).length
+        }, 0)
+
+        const activityResults = await Promise.allSettled(
+          workspaces.map((workspace) =>
+            getWorkspaceActivity(workspace.id, { offset: 0, limit: 10 }),
+          ),
+        )
+
+        const activities = activityResults
+          .flatMap((result) =>
+            result.status === 'fulfilled' ? result.value : [],
+          )
+          .sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() -
+              new Date(a.created_at).getTime(),
+          )
+          .slice(0, 5)
+
+        if (!cancelled) {
+          setDashboardData({
+            workspaces,
+            environments,
+            experiments,
+            completedRuns,
+            activities,
+          })
+
+          if (
+            environmentResults.some((result) => result.status === 'rejected') ||
+            experimentResults.some((result) => result.status === 'rejected') ||
+            activityResults.some((result) => result.status === 'rejected')
+          ) {
+            setDashboardError(
+              'Some dashboard information could not be loaded. Check the affected modules for complete data.',
+            )
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setDashboardError(
+            'Unable to load dashboard information. Please refresh the page.',
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setDashboardLoading(false)
+        }
+      }
+    }
+
+    void loadDashboard()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const selectSection = (section: Section) => {
     setActiveSection(section)
@@ -154,6 +255,22 @@ function Dashboard() {
     History: 'Review past activity and experiment records.',
     Settings: 'Manage your application preferences.',
     Account: 'View your profile and manage your account.',
+  }
+
+  const completedSteps = [
+    dashboardData.workspaces.length > 0,
+    dashboardData.environments.length > 0,
+    dashboardData.completedRuns > 0,
+  ].filter(Boolean).length
+
+  function formatActivityDate(value: string) {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return 'Date unavailable'
+
+    return date.toLocaleString(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
   }
 
   return (
@@ -211,7 +328,9 @@ function Dashboard() {
               <span>{item.label}</span>
 
               {item.label === 'Experiments' && (
-                <span className="nav-count">0</span>
+                <span className="nav-count">
+                  {dashboardLoading ? '…' : dashboardData.experiments.length}
+                </span>
               )}
             </button>
           ))}
@@ -311,12 +430,14 @@ function Dashboard() {
 
             <button
               className="icon-button"
-              aria-label="Notifications are not available yet"
-              title="Notifications coming soon"
+              aria-label="Search is not available yet"
+              title="Search coming soon"
               disabled
             >
-              <Icon name="bell" />
+              <Icon name="search" />
             </button>
+
+            <NotificationCenter />
 
             <button
               type="button"
@@ -448,62 +569,62 @@ function Dashboard() {
               )}
             </section>
           ) : activeSection === 'Workspaces' ? (
-  <WorkspacesPage />
-) : activeSection === 'Environments' ? (
-  <EnvironmentsPage
-    onNavigateToWorkspaces={() => selectSection('Workspaces')}
-    onOpenWorldModel={(environment, version) => {
-      setWorldModelContext({ environment, version })
-      selectSection('World Model')
-    }}
-  />
-) : activeSection === 'World Model' ? (
-  worldModelContext ? (
-    <WorldModelPage
-      environment={worldModelContext.environment}
-      initialVersion={worldModelContext.version}
-      onBack={() => selectSection('Environments')}
-    />
-  ) : (
-    <section className="module-placeholder panel">
-      <div className="module-placeholder-icon">
-        <Icon name="nodes" size={27} />
-      </div>
+            <WorkspacesPage />
+          ) : activeSection === 'Environments' ? (
+            <EnvironmentsPage
+              onNavigateToWorkspaces={() => selectSection('Workspaces')}
+              onOpenWorldModel={(environment, version) => {
+                setWorldModelContext({ environment, version })
+                selectSection('World Model')
+              }}
+            />
+          ) : activeSection === 'World Model' ? (
+            worldModelContext ? (
+              <WorldModelPage
+                environment={worldModelContext.environment}
+                initialVersion={worldModelContext.version}
+                onBack={() => selectSection('Environments')}
+              />
+            ) : (
+              <section className="module-placeholder panel">
+                <div className="module-placeholder-icon">
+                  <Icon name="nodes" size={27} />
+                </div>
 
-      <span className="module-kicker">WORLD MODEL</span>
+                <span className="module-kicker">WORLD MODEL</span>
 
-      <h2>Select an environment</h2>
+                <h2>Select an environment</h2>
 
-      <p>
-        Open the World Model from an environment to define and inspect
-        its entities, resources and relationships.
-      </p>
+                <p>
+                  Open the World Model from an environment to define and inspect
+                  its entities, resources and relationships.
+                </p>
 
-      <button
-        type="button"
-        className="primary-button"
-        onClick={() => selectSection('Environments')}
-      >
-        Go to environments
-      </button>
-    </section>
-  )
-) : activeSection === 'Experiments' ? (
-  <ExperimentsPage
-    initialExperimentId={requestedExperimentId}
-    initialRunId={requestedRunId}
-  />
-) : activeSection === 'Agents' ? (
-  <AgentsPage />
-) : activeSection === 'History' ? (
-  <HistoryPage
-    onOpenExperiment={(experimentId, runId) => {
-      setRequestedExperimentId(experimentId)
-      setRequestedRunId(runId)
-      selectSection('Experiments')
-    }}
-  />
-) : activeSection === 'Overview' ? (
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => selectSection('Environments')}
+                >
+                  Go to environments
+                </button>
+              </section>
+            )
+          ) : activeSection === 'Experiments' ? (
+            <ExperimentsPage
+              initialExperimentId={requestedExperimentId}
+              initialRunId={requestedRunId}
+            />
+          ) : activeSection === 'Agents' ? (
+            <AgentsPage />
+          ) : activeSection === 'History' ? (
+            <HistoryPage
+              onOpenExperiment={(experimentId, runId) => {
+                setRequestedExperimentId(experimentId)
+                setRequestedRunId(runId)
+                selectSection('Experiments')
+              }}
+            />
+          ) : activeSection === 'Overview' ? (
             <>
               <section className="welcome-banner">
                 <div className="welcome-content">
@@ -550,6 +671,12 @@ function Dashboard() {
                 <div className="banner-decoration" />
               </section>
 
+              {dashboardError && (
+                <div className="panel" role="alert">
+                  {dashboardError}
+                </div>
+              )}
+
               <section className="metrics-grid" aria-label="Platform metrics">
                 <article className="metric-card">
                   <div className="metric-top">
@@ -558,9 +685,11 @@ function Dashboard() {
                     </span>
                     <span className="metric-label">WORKSPACES</span>
                   </div>
-                  <strong className="metric-value">0</strong>
+                  <strong className="metric-value">
+                    {dashboardLoading ? '…' : dashboardData.workspaces.length}
+                  </strong>
                   <span className="metric-footnote">
-                    No workspaces created yet
+                    Accessible active workspaces
                   </span>
                 </article>
 
@@ -571,9 +700,11 @@ function Dashboard() {
                     </span>
                     <span className="metric-label">ENVIRONMENTS</span>
                   </div>
-                  <strong className="metric-value">0</strong>
+                  <strong className="metric-value">
+                    {dashboardLoading ? '…' : dashboardData.environments.length}
+                  </strong>
                   <span className="metric-footnote">
-                    No environments configured
+                    Active workspace environments
                   </span>
                 </article>
 
@@ -584,9 +715,13 @@ function Dashboard() {
                     </span>
                     <span className="metric-label">EXPERIMENTS</span>
                   </div>
-                  <strong className="metric-value">0</strong>
+                  <strong className="metric-value">
+                    {dashboardLoading ? '…' : dashboardData.experiments.length}
+                  </strong>
                   <span className="metric-footnote">
-                    No experiments executed
+                    {dashboardLoading
+                      ? 'Loading experiment records'
+                      : `${dashboardData.completedRuns} completed simulation runs`}
                   </span>
                 </article>
 
@@ -597,9 +732,9 @@ function Dashboard() {
                     </span>
                     <span className="metric-label">ACTIVE AGENTS</span>
                   </div>
-                  <strong className="metric-value">0</strong>
+                  <strong className="metric-value">—</strong>
                   <span className="metric-footnote">
-                    Agent orchestration not configured
+                    Active-agent status not exposed by the API
                   </span>
                 </article>
               </section>
@@ -609,7 +744,7 @@ function Dashboard() {
                   <div className="panel-heading">
                     <div>
                       <h3>Recent activity</h3>
-                      <p>Your latest workspace events will appear here.</p>
+                      <p>Your latest workspace events.</p>
                     </div>
 
                     <button
@@ -620,18 +755,43 @@ function Dashboard() {
                     </button>
                   </div>
 
-                  <div className="empty-state">
-                    <div className="empty-icon">
-                      <Icon name="activity" size={23} />
+                  {dashboardLoading ? (
+                    <div className="empty-state">
+                      <strong>Loading activity…</strong>
                     </div>
+                  ) : dashboardData.activities.length === 0 ? (
+                    <div className="empty-state">
+                      <div className="empty-icon">
+                        <Icon name="activity" size={23} />
+                      </div>
 
-                    <strong>No activity yet</strong>
+                      <strong>No activity recorded</strong>
 
-                    <span>
-                      When you create environments and run experiments, your
-                      activity will appear here.
-                    </span>
-                  </div>
+                      <span>
+                        Workspace events will appear here when available.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="getting-started-list">
+                      {dashboardData.activities.map((activity) => (
+                        <div
+                          className="getting-started-item"
+                          key={`${activity.workspace_id}-${activity.id}`}
+                        >
+                          <span className="step-number">
+                            <Icon name="activity" size={16} />
+                          </span>
+
+                          <span className="step-copy">
+                            <strong>{activity.description}</strong>
+                            <span>
+                              {formatActivityDate(activity.created_at)}
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </article>
 
                 <article className="panel getting-started-panel">
@@ -641,7 +801,9 @@ function Dashboard() {
                       <p>Your path to the first experiment.</p>
                     </div>
 
-                    <span className="step-count">0 / 3</span>
+                    <span className="step-count">
+                      {dashboardLoading ? '…' : `${completedSteps} / 3`}
+                    </span>
                   </div>
 
                   <div className="getting-started-list">
@@ -649,12 +811,16 @@ function Dashboard() {
                       className="getting-started-item"
                       onClick={() => selectSection('Workspaces')}
                     >
-                      <span className="step-number">01</span>
+                      <span className="step-number">
+                        {dashboardData.workspaces.length > 0 ? '✓' : '01'}
+                      </span>
 
                       <span className="step-copy">
                         <strong>Create a workspace</strong>
                         <span>
-                          Organize your experimentation project.
+                          {dashboardData.workspaces.length > 0
+                            ? `${dashboardData.workspaces.length} active workspace(s) found.`
+                            : 'Organize your experimentation project.'}
                         </span>
                       </span>
 
@@ -665,12 +831,16 @@ function Dashboard() {
                       className="getting-started-item"
                       onClick={() => selectSection('Environments')}
                     >
-                      <span className="step-number">02</span>
+                      <span className="step-number">
+                        {dashboardData.environments.length > 0 ? '✓' : '02'}
+                      </span>
 
                       <span className="step-copy">
                         <strong>Configure an environment</strong>
                         <span>
-                          Define the virtual world and its resources.
+                          {dashboardData.environments.length > 0
+                            ? `${dashboardData.environments.length} active environment(s) found.`
+                            : 'Define the virtual world and its resources.'}
                         </span>
                       </span>
 
@@ -681,12 +851,16 @@ function Dashboard() {
                       className="getting-started-item"
                       onClick={() => selectSection('Experiments')}
                     >
-                      <span className="step-number">03</span>
+                      <span className="step-number">
+                        {dashboardData.completedRuns > 0 ? '✓' : '03'}
+                      </span>
 
                       <span className="step-copy">
                         <strong>Run an experiment</strong>
                         <span>
-                          Evaluate strategies against the same baseline.
+                          {dashboardData.completedRuns > 0
+                            ? `${dashboardData.completedRuns} completed simulation run(s).`
+                            : 'Evaluate strategies against the same baseline.'}
                         </span>
                       </span>
 

@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -8,6 +9,7 @@ from app.api.dependencies.auth import (
     get_current_auth_context,
     get_current_user,
 )
+from app.api.dependencies.rate_limit import get_client_identifier
 from app.core.config import settings
 from app.db.database import get_db
 from app.models.user import User
@@ -18,12 +20,25 @@ from app.services.auth_service import (
     authenticate_user,
     register_user,
 )
+from app.services.rate_limit_service import (
+    RateLimitExceededError,
+    enforce_login_rate_limit,
+    enforce_registration_rate_limit,
+)
 
 
 router = APIRouter(
     prefix="/api/auth",
     tags=["Authentication"],
 )
+
+
+def _raise_rate_limit_error(error: RateLimitExceededError) -> None:
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="Too many requests. Please try again later.",
+        headers={"Retry-After": str(error.retry_after)},
+    ) from None
 
 
 @router.post(
@@ -34,7 +49,13 @@ router = APIRouter(
 def register(
     user_data: UserRegister,
     db: Session = Depends(get_db),
+    client_identifier: str = Depends(get_client_identifier),
 ):
+    try:
+        enforce_registration_rate_limit(client_identifier)
+    except RateLimitExceededError as error:
+        _raise_rate_limit_error(error)
+
     try:
         user = register_user(db, user_data)
 
@@ -55,7 +76,18 @@ def login(
     login_data: UserLogin,
     response: Response,
     db: Session = Depends(get_db),
+    client_identifier: str = Depends(get_client_identifier),
 ):
+    normalized_email = str(login_data.email).strip().lower()
+
+    try:
+        enforce_login_rate_limit(
+            client_identifier,
+            normalized_email,
+        )
+    except RateLimitExceededError as error:
+        _raise_rate_limit_error(error)
+
     try:
         user, access_token = authenticate_user(
             db,

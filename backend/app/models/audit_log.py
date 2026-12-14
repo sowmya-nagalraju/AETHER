@@ -38,7 +38,7 @@ class AuditLog(Base):
         ForeignKey(
             "users.id",
             name="fk_audit_logs_actor_id_users",
-            ondelete="SET NULL",
+            ondelete="RESTRICT",
         ),
         nullable=True,
     )

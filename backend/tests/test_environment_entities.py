@@ -368,6 +368,11 @@ def test_entity_routes_require_authentication(client):
     response = client.get(
         "/api/environment-versions/1/entities"
     )
+    delete_response = client.delete(
+        "/api/environment-entities/1"
+    )
+
+    assert delete_response.status_code == 401
 
     assert response.status_code == 401
 
@@ -420,6 +425,12 @@ def test_entity_owner_isolation(
         f"/api/environment-entities/{entity_id}",
         json={"name": "Unauthorized Update"},
     )
+    delete_response = client.delete(
+        f"/api/environment-entities/{entity_id}"
+    )
+
+    assert delete_response.status_code == 404
+
 
     assert update_response.status_code == 404
 
@@ -429,3 +440,131 @@ def test_entity_owner_isolation(
 
     assert response.status_code == 200
     assert response.json() == []
+
+def test_remove_environment_entity_creates_immutable_version(
+    authenticated_client,
+):
+    client = authenticated_client
+
+    workspace_id = create_test_workspace(client)
+    environment_id = create_test_environment(client, workspace_id)
+    version_one_id = get_environment_version_id(
+        client,
+        environment_id,
+    )
+
+    reservoir = create_test_entity(
+        client,
+        version_one_id,
+        "Reservoir A",
+    )
+    zone = client.post(
+        f"/api/environment-versions/{version_one_id}/entities",
+        json={
+            "entity_type": "zone",
+            "name": "Zone A",
+            "description": "Test zone.",
+            "attributes": {},
+        },
+    )
+
+    assert reservoir.status_code == 201
+    assert zone.status_code == 201
+
+    reservoir_id = reservoir.json()["id"]
+    zone_id = zone.json()["id"]
+
+    resource = create_test_resource(client, reservoir_id)
+    relationship = create_test_relationship(
+        client,
+        reservoir_id,
+        zone_id,
+    )
+
+    assert resource.status_code == 201
+    assert relationship.status_code == 201
+
+    response = client.delete(
+        f"/api/environment-entities/{zone_id}"
+    )
+
+    assert response.status_code == 200
+
+    version_two_id = response.json()["id"]
+    assert version_two_id != version_one_id
+    assert response.json()["version_number"] == 2
+
+    original_entities = client.get(
+        f"/api/environment-versions/{version_one_id}/entities"
+    )
+
+    assert original_entities.status_code == 200
+    assert len(original_entities.json()) == 2
+
+    new_entities = client.get(
+        f"/api/environment-versions/{version_two_id}/entities"
+    )
+
+    assert new_entities.status_code == 200
+    assert len(new_entities.json()) == 1
+    assert new_entities.json()[0]["name"] == "Reservoir A"
+
+    new_reservoir_id = new_entities.json()[0]["id"]
+    assert new_reservoir_id != reservoir_id
+
+    new_resources = client.get(
+        f"/api/environment-entities/{new_reservoir_id}/resources"
+    )
+
+    assert new_resources.status_code == 200
+    assert len(new_resources.json()) == 1
+    assert new_resources.json()[0]["quantity"] == "1250.5000"
+
+    new_relationships = client.get(
+        f"/api/environment-versions/{version_two_id}/relationships"
+    )
+
+    assert new_relationships.status_code == 200
+    assert new_relationships.json() == []
+
+    original_relationships = client.get(
+        f"/api/environment-versions/{version_one_id}/relationships"
+    )
+
+    assert original_relationships.status_code == 200
+    assert len(original_relationships.json()) == 1
+
+
+def test_reject_entity_removal_in_older_version(
+    authenticated_client,
+):
+    client = authenticated_client
+
+    workspace_id = create_test_workspace(client)
+    environment_id = create_test_environment(client, workspace_id)
+    version_one_id = get_environment_version_id(
+        client,
+        environment_id,
+    )
+
+    created = create_test_entity(client, version_one_id)
+    assert created.status_code == 201
+
+    entity_id = created.json()["id"]
+
+    environment_update = client.patch(
+        f"/api/environments/{environment_id}",
+        json={"description": "Create a newer version."},
+    )
+
+    assert environment_update.status_code == 200
+
+    response = client.delete(
+        f"/api/environment-entities/{entity_id}"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Only entities in the latest environment version "
+        "can be removed."
+    )

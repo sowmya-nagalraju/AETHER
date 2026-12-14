@@ -1,12 +1,17 @@
+
 import pytest
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.rate_limit import get_client_identifier
 from app.core.config import settings
 from app.db.database import Base, get_db
 from app.main import app
+from app.models.rate_limit import RateLimitRecord
+from app.services.rate_limit_service import _hash_identifier
 
 
 TEST_DATABASE_URL = URL.create(
@@ -39,6 +44,56 @@ def test_engine():
 
         Base.metadata.create_all(bind=engine)
 
+        with engine.begin() as connection:
+            connection.execute(text("""
+                ALTER TABLE audit_logs
+                DROP CONSTRAINT IF EXISTS fk_audit_logs_actor_id_users
+            """))
+
+            connection.execute(text("""
+                ALTER TABLE audit_logs
+                ADD CONSTRAINT fk_audit_logs_actor_id_users
+                FOREIGN KEY (actor_id)
+                REFERENCES users(id)
+                ON DELETE RESTRICT
+            """))
+
+            connection.execute(text("""
+                CREATE OR REPLACE FUNCTION prevent_audit_log_mutation()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $$
+                BEGIN
+                    RAISE EXCEPTION 'Audit logs are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $$
+            """))
+
+            connection.execute(text("""
+                DROP TRIGGER IF EXISTS trg_audit_logs_append_only
+                ON audit_logs
+            """))
+
+            connection.execute(text("""
+                DROP TRIGGER IF EXISTS trg_audit_logs_no_truncate
+                ON audit_logs
+            """))
+
+            connection.execute(text("""
+                CREATE TRIGGER trg_audit_logs_append_only
+                BEFORE UPDATE OR DELETE ON audit_logs
+                FOR EACH ROW
+                EXECUTE FUNCTION prevent_audit_log_mutation()
+            """))
+
+            connection.execute(text("""
+                CREATE TRIGGER trg_audit_logs_no_truncate
+                BEFORE TRUNCATE ON audit_logs
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_audit_log_mutation()
+            """))
+
         yield engine
 
     finally:
@@ -64,15 +119,44 @@ def db_session(test_engine):
         transaction.rollback()
         connection.close()
 
+@pytest.fixture
+def rate_limit_client_identifier():
+    return f"test-{uuid4().hex}"
 
 @pytest.fixture
-def client(db_session):
+def rate_limit_record_cleanup(
+    test_engine,
+    rate_limit_client_identifier,
+):
+    created_hashes = set()
+
+    def track(scope: str, identifier: str):
+        created_hashes.add(_hash_identifier(scope, identifier))
+
+    yield track
+
+    if created_hashes:
+        with test_engine.begin() as connection:
+            connection.execute(
+                RateLimitRecord.__table__.delete().where(
+                    RateLimitRecord.key_hash.in_(created_hashes)
+                )
+            )
+
+@pytest.fixture
+def client(db_session, rate_limit_client_identifier):
     original_overrides = app.dependency_overrides.copy()
 
     def override_get_db():
         yield db_session
 
+    def override_get_client_identifier():
+       return rate_limit_client_identifier
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_client_identifier] = (
+        override_get_client_identifier
+    )
 
     try:
         with TestClient(
@@ -85,6 +169,7 @@ def client(db_session):
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(original_overrides)
+
 
 @pytest.fixture
 def authenticated_client(client):

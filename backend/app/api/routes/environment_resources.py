@@ -10,6 +10,12 @@ from app.schemas.environment import (
     EnvironmentResourceResponse,
     EnvironmentResourceUpdate,
 )
+from app.schemas.environment import (
+    EnvironmentResourceCreate,
+    EnvironmentResourceResponse,
+    EnvironmentResourceUpdate,
+    EnvironmentVersionResponse,
+)
 from app.services import environment_resource_service
 
 
@@ -132,3 +138,32 @@ def update_resource(
         )
 
     return resource
+
+@router.delete(
+    "/environment-resources/{resource_id}",
+    response_model=EnvironmentVersionResponse,
+)
+def delete_resource(
+    resource_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        version = environment_resource_service.remove_environment_resource(
+            db,
+            current_user.id,
+            resource_id,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Environment resource not found.",
+        )
+
+    return version

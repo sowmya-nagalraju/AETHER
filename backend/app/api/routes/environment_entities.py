@@ -10,6 +10,14 @@ from app.schemas.environment import (
     EnvironmentEntityResponse,
     EnvironmentEntityUpdate,
 )
+
+from app.schemas.environment import (
+    EnvironmentEntityCreate,
+    EnvironmentEntityResponse,
+    EnvironmentEntityUpdate,
+    EnvironmentVersionResponse,
+)
+
 from app.services import environment_entity_service
 
 
@@ -122,3 +130,33 @@ def update_entity(
         )
 
     return entity
+
+
+@router.delete(
+    "/environment-entities/{entity_id}",
+    response_model=EnvironmentVersionResponse,
+)
+def delete_entity(
+    entity_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        version = environment_entity_service.remove_environment_entity(
+            db,
+            current_user.id,
+            entity_id,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+    if version is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Environment entity not found.",
+        )
+
+    return version

@@ -372,6 +372,40 @@ def test_create_simulation_run_persists_actual_results(
     assert data["started_at"] is not None
     assert data["completed_at"] is not None
 
+    notifications_response = authenticated_client.get(
+        "/api/notifications"
+    )
+
+    assert notifications_response.status_code == 200
+
+    notifications_data = notifications_response.json()
+
+    assert notifications_data["total"] == 3
+    assert notifications_data["unread_count"] == 3
+    assert len(notifications_data["items"]) == 3
+
+    completion_notifications = [
+        item
+        for item in notifications_data["items"]
+        if item["notification_type"] == "experiment.completed"
+    ]
+
+    assert len(completion_notifications) == 1
+
+    notification = completion_notifications[0]
+
+    assert notification["title"] == "Simulation completed"
+    assert notification["resource_type"] == "Experiment"
+    assert notification["resource_id"] == experiment_id
+    assert notification["read_at"] is None
+
+    assert notification["metadata"] == {
+        "experiment_id": experiment_id,
+        "run_id": data["id"],
+        "run_number": 1,
+        "strategy_name": "Priority-first greedy",
+    }
+
 
 def test_simulation_runs_receive_sequential_run_numbers(
     authenticated_client,
@@ -1323,6 +1357,41 @@ def test_same_approved_proposal_can_be_executed_multiple_times(
         first_data["id"],
         second_data["id"],
     }
+
+    # Each successful execution must create its own notification.
+    notifications_response = authenticated_client.get(
+        "/api/notifications"
+    )
+
+    assert notifications_response.status_code == 200
+
+    notifications_data = notifications_response.json()
+
+    assert notifications_data["total"] == 4
+    assert notifications_data["unread_count"] == 4
+
+    completion_notifications = [
+        item
+        for item in notifications_data["items"]
+        if item["notification_type"] == "experiment.completed"
+    ]
+
+    assert len(completion_notifications) == 2
+
+    assert {
+        item["metadata"]["run_id"]
+        for item in completion_notifications
+    } == {
+        first_data["id"],
+        second_data["id"],
+    }
+
+    assert all(
+        item["resource_id"] == experiment_id
+        for item in completion_notifications
+    )
+
+
 def test_team_member_can_generate_and_read_proposals_but_only_leader_can_decide(
     authenticated_client,
     db_session,
@@ -1447,6 +1516,58 @@ def test_team_member_can_generate_and_read_proposals_but_only_leader_can_decide(
     assert listed.status_code == 200
     assert len(listed.json()) == len(proposals)
 
+        # The generating member is recorded as the creator.
+    assert all(
+        proposal["created_by_user_id"] == member.id
+        for proposal in proposals
+    )
+
+    # The team leader receives one batch notification.
+    member_notifications = client.get("/api/notifications")
+    assert member_notifications.status_code == 200
+    assert member_notifications.json()["total"] == 0
+
+    client.cookies.clear()
+
+    leader_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": "workspace.test@example.com",
+            "password": "Aether-Workspace-Test-2026!",
+        },
+    )
+    assert leader_login.status_code == 200
+
+    leader_notifications = client.get("/api/notifications")
+    assert leader_notifications.status_code == 200
+
+    leader_notification_data = leader_notifications.json()
+    assert leader_notification_data["total"] == 1
+
+    pending_notification = leader_notification_data["items"][0]
+    assert (
+        pending_notification["notification_type"]
+        == "strategy_proposal.pending_approval"
+    )
+    assert pending_notification["resource_type"] == "Experiment"
+    assert pending_notification["resource_id"] == experiment_id
+    assert pending_notification["metadata"]["experiment_id"] == experiment_id
+    assert pending_notification["metadata"]["proposal_count"] == len(proposals)
+    assert set(pending_notification["metadata"]["proposal_ids"]) == {
+        proposal["id"] for proposal in proposals
+    }
+
+    client.cookies.clear()
+
+    member_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": member_email,
+            "password": member_password,
+        },
+    )
+    assert member_login.status_code == 200
+
     first_proposal_id = proposals[0]["id"]
     second_proposal_id = proposals[1]["id"]
 
@@ -1501,3 +1622,575 @@ def test_team_member_can_generate_and_read_proposals_but_only_leader_can_decide(
     assert leader_rejection.status_code == 200
     assert leader_rejection.json()["status"] == "rejected"
     assert leader_rejection.json()["rejected_by_user_id"] == leader.id
+
+        # The proposal creator receives both decision notifications.
+    client.cookies.clear()
+
+    member_login = client.post(
+        "/api/auth/login",
+        json={
+            "email": member_email,
+            "password": member_password,
+        },
+    )
+    assert member_login.status_code == 200
+
+    decision_notifications = client.get("/api/notifications")
+    assert decision_notifications.status_code == 200
+
+    decision_data = decision_notifications.json()
+    assert decision_data["total"] == 2
+    assert decision_data["unread_count"] == 2
+
+    notifications_by_type = {
+        item["notification_type"]: item
+        for item in decision_data["items"]
+    }
+
+    approved_notification = notifications_by_type[
+        "strategy_proposal.approved"
+    ]
+    assert approved_notification["resource_type"] == "StrategyProposal"
+    assert approved_notification["resource_id"] == first_proposal_id
+    assert approved_notification["metadata"]["decision_actor_id"] == leader.id
+
+    rejected_notification = notifications_by_type[
+        "strategy_proposal.rejected"
+    ]
+    assert rejected_notification["resource_type"] == "StrategyProposal"
+    assert rejected_notification["resource_id"] == second_proposal_id
+    assert rejected_notification["metadata"]["decision_actor_id"] == leader.id
+
+def test_failed_simulation_does_not_create_completion_notification(
+    authenticated_client,
+    db_session,
+    monkeypatch,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+
+    def fail_simulation(*args, **kwargs):
+        raise RuntimeError("Intentional test failure")
+
+    monkeypatch.setattr(
+        "app.services.experiment_service.run_water_allocation_strategy",
+        fail_simulation,
+    )
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "failed"
+    assert response.json()["error_message"] == "Simulation execution failed."
+
+    notifications_response = authenticated_client.get(
+        "/api/notifications"
+    )
+
+    assert notifications_response.status_code == 200
+
+    notifications_data = notifications_response.json()
+
+    assert notifications_data["total"] == 2
+    assert notifications_data["unread_count"] == 2
+
+    assert all(
+        item["notification_type"] != "experiment.completed"
+        for item in notifications_data["items"]
+    )
+
+    assert {
+        item["notification_type"]
+        for item in notifications_data["items"]
+    } == {
+        "strategy_proposal.pending_approval",
+        "strategy_proposal.approved",
+    }
+
+
+@pytest.mark.parametrize(
+    "strategy_key",
+    [
+        "priority_first",
+        "proportional",
+        "essential_services_first",
+    ],
+)
+def test_replay_reproduces_completed_run_without_modifying_history(
+    authenticated_client,
+    db_session,
+    strategy_key,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+        strategy_key=strategy_key,
+    )
+
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201, run_response.text
+
+    original_run = run_response.json()
+    run_id = original_run["id"]
+
+    history_before = authenticated_client.get(
+        f"/api/experiments/{experiment_id}"
+    )
+    notifications_before = authenticated_client.get("/api/notifications")
+
+    assert history_before.status_code == 200
+    assert notifications_before.status_code == 200
+
+    replay_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert replay_response.status_code == 200, replay_response.text
+
+    replay_data = replay_response.json()
+
+    assert replay_data["run_id"] == run_id
+    assert replay_data["experiment_id"] == experiment_id
+    assert replay_data["strategy_name"] == original_run["strategy_name"]
+    assert replay_data["engine_version"] == original_run["engine_version"]
+    assert replay_data["reproduced"] is True
+    assert replay_data["original_output"] == original_run["output"]
+    assert replay_data["replay_output"] == original_run["output"]
+
+    history_after = authenticated_client.get(
+        f"/api/experiments/{experiment_id}"
+    )
+    notifications_after = authenticated_client.get("/api/notifications")
+
+    assert history_after.status_code == 200
+    assert notifications_after.status_code == 200
+
+    runs_after = history_after.json()["runs"]
+
+    assert len(runs_after) == len(history_before.json()["runs"])
+    saved_run = next(
+        item for item in runs_after if item["id"] == run_id
+    )
+
+    assert saved_run == original_run
+    assert (
+        notifications_after.json()["total"]
+        == notifications_before.json()["total"]
+    )
+    assert (
+        notifications_after.json()["unread_count"]
+        == notifications_before.json()["unread_count"]
+    )
+
+
+def test_replay_requires_authentication(client):
+    response = client.post(
+        "/api/experiments/1/runs/1/replay"
+    )
+
+    assert response.status_code == 401
+
+
+def test_replay_rejects_missing_run(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/999999/replay"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Experiment or simulation run not found."
+    )
+
+
+def test_replay_rejects_run_from_another_experiment(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    first_experiment = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+        name="First replay experiment",
+    )
+    second_experiment = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+        name="Second replay experiment",
+    )
+
+    assert first_experiment.status_code == 201
+    assert second_experiment.status_code == 201
+
+    first_id = first_experiment.json()["id"]
+    second_id = second_experiment.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        first_id,
+    )
+
+    run_response = authenticated_client.post(
+        f"/api/experiments/{first_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201, run_response.text
+
+    run_id = run_response.json()["id"]
+
+    response = authenticated_client.post(
+        f"/api/experiments/{second_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 404
+
+
+def test_another_user_cannot_replay_simulation_run(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201, run_response.text
+
+    run_id = run_response.json()["id"]
+
+    authenticated_client.cookies.clear()
+
+    password = "Aether-Replay-Second-User-2026!"
+
+    registration = authenticated_client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Replay Second User",
+            "email": "replay.second@example.com",
+            "password": password,
+        },
+    )
+    assert registration.status_code == 201
+
+    login = authenticated_client.post(
+        "/api/auth/login",
+        json={
+            "email": "replay.second@example.com",
+            "password": password,
+        },
+    )
+    assert login.status_code == 200
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 404
+
+
+def test_replay_rejects_failed_simulation_run(
+    authenticated_client,
+    db_session,
+    monkeypatch,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    assert experiment_response.status_code == 201
+
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+
+    def fail_simulation(*args, **kwargs):
+        raise RuntimeError("Intentional test failure")
+
+    monkeypatch.setattr(
+        "app.services.experiment_service.run_water_allocation_strategy",
+        fail_simulation,
+    )
+
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+
+    assert run_response.status_code == 201, run_response.text
+    assert run_response.json()["status"] == "failed"
+
+    run_id = run_response.json()["id"]
+
+    replay_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert replay_response.status_code == 409
+    assert replay_response.json()["detail"] == (
+        "Only completed simulation runs can be replayed."
+    )
+
+def test_replay_rejects_malformed_saved_input_snapshot(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(authenticated_client, db_session)
+    created = create_test_experiment(authenticated_client, world["version_id"])
+    experiment_id = created.json()["id"]
+
+    proposal = create_approved_proposal(authenticated_client, experiment_id)
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201
+
+    run_id = run_response.json()["id"]
+
+    from app.models.simulation_run import SimulationRun
+
+    saved_run = db_session.get(SimulationRun, run_id)
+    saved_run.input_snapshot = {"invalid": "snapshot"}
+    db_session.commit()
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The saved simulation data is invalid."
+
+
+def test_replay_rejects_malformed_saved_output(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(authenticated_client, db_session)
+    created = create_test_experiment(authenticated_client, world["version_id"])
+    experiment_id = created.json()["id"]
+
+    proposal = create_approved_proposal(authenticated_client, experiment_id)
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201
+
+    run_id = run_response.json()["id"]
+
+    from app.models.simulation_run import SimulationRun
+
+    saved_run = db_session.get(SimulationRun, run_id)
+    saved_run.output = {"invalid": "output"}
+    db_session.commit()
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The saved simulation data is invalid."
+
+
+def test_replay_rejects_engine_version_mismatch(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(authenticated_client, db_session)
+    created = create_test_experiment(authenticated_client, world["version_id"])
+    experiment_id = created.json()["id"]
+
+    proposal = create_approved_proposal(authenticated_client, experiment_id)
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201
+
+    run_id = run_response.json()["id"]
+
+    from app.models.simulation_run import SimulationRun
+
+    saved_run = db_session.get(SimulationRun, run_id)
+    saved_run.engine_version = "unsupported-engine-v99"
+    db_session.commit()
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "The original simulation engine version is unavailable."
+    )
+
+def test_replay_rejects_snapshot_horizon_mismatch(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+    created = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    experiment_id = created.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201
+
+    run_id = run_response.json()["id"]
+
+    from app.models.simulation_run import SimulationRun
+
+    saved_run = db_session.get(SimulationRun, run_id)
+    modified_snapshot = dict(saved_run.input_snapshot)
+    modified_snapshot["simulation_horizon_hours"] += 1
+
+    saved_run.input_snapshot = modified_snapshot
+    db_session.commit()
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "The saved simulation snapshot does not match the run."
+    )
+
+def test_replay_rejects_proposal_strategy_key_mismatch(
+    authenticated_client,
+    db_session,
+):
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+    created = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    experiment_id = created.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+    run_response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert run_response.status_code == 201
+
+    run_id = run_response.json()["id"]
+
+    from app.models.strategy_proposal import StrategyProposal
+
+    saved_proposal = db_session.get(
+        StrategyProposal,
+        proposal["id"],
+    )
+    saved_proposal.strategy_key = (
+        "proportional"
+        if saved_proposal.strategy_key != "proportional"
+        else "priority_first"
+    )
+    db_session.commit()
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs/{run_id}/replay"
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "The original simulation engine version is unavailable."
+    )

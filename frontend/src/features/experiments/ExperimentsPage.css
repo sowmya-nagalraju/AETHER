@@ -827,3 +827,383 @@
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
+
+.experiment-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.experiment-export-actions button {
+  min-width: 140px;
+}
+
+@media (max-width: 600px) {
+  .experiment-export-actions {
+    justify-content: stretch;
+  }
+
+  .experiment-export-actions button {
+    flex: 1 1 100%;
+  }
+}
+
+
+/* Destination allocation visualization */
+
+.experiment-allocation-chart {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.experiment-allocation-chart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.experiment-allocation-chart-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.experiment-allocation-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.experiment-allocation-chart-heading strong {
+  color: var(--color-text-primary);
+  font-size: 11px;
+}
+
+.experiment-allocation-chart-heading span {
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-allocation-bar {
+  display: flex;
+  width: 100%;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-background, #f1f5f9);
+}
+
+.experiment-allocation-bar-allocated {
+  height: 100%;
+  background: #0d9488;
+  transition: width 200ms ease;
+}
+
+.experiment-allocation-bar-unmet {
+  height: 100%;
+  background: #f59e0b;
+  transition: width 200ms ease;
+}
+
+.experiment-allocation-chart-values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.experiment-allocation-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.experiment-allocation-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-allocation-chart-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.experiment-allocation-legend-allocated {
+  background: #0d9488;
+}
+
+.experiment-allocation-legend-unmet {
+  background: #f59e0b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .experiment-allocation-bar-allocated,
+  .experiment-allocation-bar-unmet {
+    transition: none;
+  }
+}
+
+
+.experiment-strategy-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.experiment-strategy-chart-run {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.experiment-strategy-chart-run:last-of-type {
+  border-bottom: 0;
+}
+
+.experiment-strategy-chart-heading strong {
+  color: var(--color-text-primary);
+  font-size: 11px;
+}
+
+.experiment-strategy-chart-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.experiment-strategy-chart-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-strategy-chart-label strong {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.experiment-strategy-chart-track {
+  width: 100%;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-background, #f1f5f9);
+}
+
+.experiment-strategy-chart-track > div {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 200ms ease;
+}
+
+.experiment-chart-satisfaction {
+  background: #0d9488;
+}
+
+.experiment-chart-utilization {
+  background: #6366f1;
+}
+
+.experiment-strategy-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.experiment-strategy-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-strategy-chart-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .experiment-strategy-chart-track > div {
+    transition: none;
+  }
+}
+
+
+.experiment-constraint-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.experiment-constraint-chart-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.experiment-constraint-chart-run:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.experiment-constraint-chart-run .experiment-strategy-chart-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-constraint-chart-track {
+  display: flex;
+  width: 100%;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-background, #f1f5f9);
+}
+
+.experiment-constraint-chart-passed {
+  background: #0d9488;
+}
+
+.experiment-constraint-chart-failed {
+  background: #dc6262;
+}
+
+.experiment-constraint-chart-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.experiment-constraint-chart-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+}
+
+.experiment-constraint-chart-counts i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.experiment-constraint-chart-empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+
+.experiment-replay-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+}
+
+.experiment-replay-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.experiment-replay-actions h5,
+.experiment-replay-comparison h5 {
+  margin: 0 0 6px;
+  color: var(--color-text-primary);
+  font-size: 12px;
+}
+
+.experiment-replay-actions p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.experiment-replay-actions button {
+  min-height: 38px;
+  padding: 9px 13px;
+  border: 1px solid var(--color-teal);
+  border-radius: 8px;
+  color: white;
+  background: var(--color-teal);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.experiment-replay-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.experiment-replay-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.experiment-replay-comparison > div {
+  min-width: 0;
+}
+
+@media (max-width: 650px) {
+  .experiment-replay-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .experiment-replay-actions button {
+    width: 100%;
+  }
+
+  .experiment-replay-comparison {
+    grid-template-columns: 1fr;
+  }
+}

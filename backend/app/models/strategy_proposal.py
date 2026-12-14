@@ -110,6 +110,15 @@ class StrategyProposal(Base):
         server_default="pending",
     )
 
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_strategy_proposals_created_by_user_id_users",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+    )
+
     approved_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey(
             "users.id",

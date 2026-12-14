@@ -13,6 +13,15 @@ from app.schemas.experiment import (
     ExperimentRunCreate,
     SimulationRunResponse,
 )
+from app.schemas.experiment import (
+    ExperimentCreate,
+    ExperimentDetailResponse,
+    ExperimentEvaluationResponse,
+    ExperimentResponse,
+    ExperimentRunCreate,
+    SimulationReplayResponse,
+    SimulationRunResponse,
+)
 from app.schemas.strategy_proposal import (
     StrategyProposalGenerate,
     StrategyProposalResponse,
@@ -293,3 +302,34 @@ def reject_experiment_proposal(
         )
 
     return proposal
+
+@router.post(
+    "/{experiment_id}/runs/{run_id}/replay",
+    response_model=SimulationReplayResponse,
+)
+def replay_experiment_run(
+    experiment_id: int,
+    run_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        replay = experiment_service.replay_simulation_run(
+            db=db,
+            owner_id=current_user.id,
+            experiment_id=experiment_id,
+            run_id=run_id,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+    if replay is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Experiment or simulation run not found.",
+        )
+
+    return replay

@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from app.models.environment_resource import EnvironmentResource
 from app.models.environment import Environment
+from app.services.workspace_access_service import workspace_access_condition
 from app.models.environment_entity import EnvironmentEntity
 from app.models.environment_relationship import EnvironmentRelationship
 from app.models.environment_version import EnvironmentVersion
@@ -38,7 +39,7 @@ def create_environment_relationship(
         .where(
             EnvironmentEntity.id
             == relationship_data.source_entity_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -134,7 +135,7 @@ def get_environment_relationships(
         .where(
             EnvironmentEntity.environment_version_id
             == environment_version_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -172,7 +173,7 @@ def get_environment_relationship(
         )
         .where(
             EnvironmentRelationship.id == relationship_id,
-            Workspace.owner_id == owner_id,
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
@@ -208,7 +209,7 @@ def update_environment_relationship(
         )
         .where(
             EnvironmentRelationship.id == relationship_id,
-            Workspace.owner_id == owner_id,
+           workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )

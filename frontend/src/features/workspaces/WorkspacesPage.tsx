@@ -1,6 +1,7 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import WorkspaceActivity from './WorkspaceActivity'
 
 import {
   archiveWorkspace,
@@ -24,6 +25,8 @@ import TeamMembers from './TeamMembers'
 import './WorkspacesPage.css'
 
 export default function WorkspacesPage() {
+  const detailRequestId = useRef(0)
+
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [archivedWorkspaces, setArchivedWorkspaces] =
     useState<Workspace[]>([])
@@ -100,6 +103,7 @@ export default function WorkspacesPage() {
 
     return () => {
       isMounted = false
+      detailRequestId.current += 1
     }
   }, [])
 
@@ -176,6 +180,9 @@ export default function WorkspacesPage() {
           description: trimmedDescription || null,
         })
 
+        detailRequestId.current += 1
+        setIsDetailLoading(false)
+
         setWorkspaces((current) => [newWorkspace, ...current])
         setSelectedWorkspace(newWorkspace)
         setNotice('Workspace created successfully.')
@@ -193,6 +200,8 @@ export default function WorkspacesPage() {
   }
 
   async function handleViewWorkspace(workspace: Workspace) {
+    const requestId = ++detailRequestId.current
+
     setSelectedWorkspace(workspace)
     setIsDetailLoading(true)
     setPageError('')
@@ -200,13 +209,20 @@ export default function WorkspacesPage() {
 
     try {
       const details = await getWorkspace(workspace.id)
-      setSelectedWorkspace(details)
+
+      if (requestId === detailRequestId.current) {
+        setSelectedWorkspace(details)
+      }
     } catch {
-      setPageError(
-        'Unable to load workspace details. Please try again.',
-      )
+      if (requestId === detailRequestId.current) {
+        setPageError(
+          'Unable to load workspace details. Please try again.',
+        )
+      }
     } finally {
-      setIsDetailLoading(false)
+      if (requestId === detailRequestId.current) {
+        setIsDetailLoading(false)
+      }
     }
   }
 
@@ -223,6 +239,11 @@ export default function WorkspacesPage() {
 
     try {
       const archivedWorkspace = await archiveWorkspace(workspace.id)
+
+      if (selectedWorkspace?.id === workspace.id) {
+        detailRequestId.current += 1
+        setIsDetailLoading(false)
+      }
 
       setWorkspaces((current) =>
         current.filter((item) => item.id !== workspace.id),
@@ -258,6 +279,9 @@ export default function WorkspacesPage() {
     try {
       const restoredWorkspace = await restoreWorkspace(workspace.id)
 
+      detailRequestId.current += 1
+      setIsDetailLoading(false)
+
       setArchivedWorkspaces((current) =>
         current.filter((item) => item.id !== workspace.id),
       )
@@ -287,6 +311,9 @@ export default function WorkspacesPage() {
 
     try {
       const updatedWorkspaces = await getWorkspaces()
+
+      detailRequestId.current += 1
+      setIsDetailLoading(false)
 
       setWorkspaces(updatedWorkspaces)
 
@@ -552,6 +579,10 @@ export default function WorkspacesPage() {
                         {formatDate(selectedWorkspace.updated_at)}
                       </strong>
                     </div>
+
+                    <WorkspaceActivity
+                      workspaceId={selectedWorkspace.id}
+                    />
 
                     {selectedWorkspace.team_id !== null && (
                       <div className="workspace-detail-row">

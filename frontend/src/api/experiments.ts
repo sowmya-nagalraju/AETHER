@@ -6,6 +6,7 @@ import type {
   ExperimentResponse,
   ExperimentRunCreate,
   SimulationRunResponse,
+  SimulationReplayResponse,
   ExperimentEvaluationResponse,
   StrategyProposalGenerate,
   StrategyProposalResponse,
@@ -86,6 +87,18 @@ export function createExperimentRun(
     {
       method: 'POST',
       body: data,
+    },
+  )
+}
+
+export function replayExperimentRun(
+  experimentId: number,
+  runId: number,
+): Promise<SimulationReplayResponse> {
+  return apiRequest<SimulationReplayResponse>(
+    `/api/experiments/${experimentId}/runs/${runId}/replay`,
+    {
+      method: 'POST',
     },
   )
 }

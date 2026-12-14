@@ -394,3 +394,79 @@ def test_update_resource_owner_isolation(authenticated_client):
     )
 
     assert response.status_code == 404
+
+def test_delete_environment_resource_creates_immutable_version(
+    authenticated_client,
+):
+    client = authenticated_client
+    workspace_id = create_test_workspace(client)
+    environment_id = create_test_environment(client, workspace_id)
+    version_id = get_environment_version_id(client, environment_id)
+
+    entity = create_test_entity(client, version_id)
+    assert entity.status_code == 201
+    entity_id = entity.json()["id"]
+
+    first = create_test_resource(client, entity_id)
+    second = client.post(
+        f"/api/environment-entities/{entity_id}/resources",
+        json={
+            "resource_type": "water",
+            "quantity": "100000",
+            "unit": "litres",
+        },
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    first_id = first.json()["id"]
+    second_id = second.json()["id"]
+
+    response = client.delete(
+        f"/api/environment-resources/{second_id}"
+    )
+
+    assert response.status_code == 200
+
+    versions = client.get(
+        f"/api/environments/{environment_id}/versions"
+    )
+    assert versions.status_code == 200
+    assert len(versions.json()) == 2
+
+    new_version_id = versions.json()[-1]["id"]
+
+    old_resources = client.get(
+        f"/api/environment-entities/{entity_id}/resources"
+    )
+    assert old_resources.status_code == 200
+    assert len(old_resources.json()) == 2
+
+    new_entities = client.get(
+        f"/api/environment-versions/{new_version_id}/entities"
+    )
+    assert new_entities.status_code == 200
+    assert len(new_entities.json()) == 1
+
+    new_entity_id = new_entities.json()[0]["id"]
+
+    new_resources = client.get(
+        f"/api/environment-entities/{new_entity_id}/resources"
+    )
+    assert new_resources.status_code == 200
+    assert len(new_resources.json()) == 1
+    assert new_resources.json()[0]["resource_type"] == "water"
+    assert Decimal(new_resources.json()[0]["quantity"]) == Decimal(
+        "1250.5000"
+    )
+
+    old_deleted_resource = client.get(
+        f"/api/environment-resources/{second_id}"
+    )
+    assert old_deleted_resource.status_code == 200
+
+    old_retained_resource = client.get(
+        f"/api/environment-resources/{first_id}"
+    )
+    assert old_retained_resource.status_code == 200

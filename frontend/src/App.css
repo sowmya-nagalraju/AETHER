@@ -989,11 +989,15 @@
     gap: 10px;
   }
 
-  .system-status,
-  .topbar-divider,
-  .topbar-actions .icon-button {
-    display: none;
-  }
+.system-status,
+.topbar-divider,
+.topbar-actions > .icon-button {
+  display: none;
+}
+
+.topbar-actions .notification-center {
+  display: flex;
+}
 
   .page-content {
     padding: 27px 16px 18px;

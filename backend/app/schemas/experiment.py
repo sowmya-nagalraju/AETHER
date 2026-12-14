@@ -89,3 +89,14 @@ class ExperimentEvaluationResponse(BaseModel):
     runs: list[ExperimentEvaluationRunResponse] = Field(
         default_factory=list
     )
+
+class SimulationReplayResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: int
+    experiment_id: int
+    strategy_name: str
+    engine_version: str
+    reproduced: bool
+    original_output: dict[str, Any]
+    replay_output: dict[str, Any]

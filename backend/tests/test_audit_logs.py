@@ -1,7 +1,10 @@
 
 from uuid import uuid4
 
-from sqlalchemy import select
+import pytest
+
+from sqlalchemy import delete, select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from app.models.audit_log import AuditLog
 from app.models.team import Team
@@ -742,3 +745,139 @@ def test_rejected_strategy_proposal_records_audit_event(
         "strategy_name": proposal["strategy_name"],
     }
     assert "rejected" in event.description.lower()
+
+
+def test_audit_logs_reject_updates(
+    authenticated_client,
+    db_session,
+):
+    workspace_id = create_personal_workspace(
+        authenticated_client
+    )
+    user = get_user(
+        db_session,
+        "workspace.test@example.com",
+    )
+
+    event = record_audit_event(
+        db_session,
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        action="workspace.created",
+        resource_type="Workspace",
+        resource_id=workspace_id,
+        description="Original description.",
+    )
+    db_session.flush()
+    event_id = event.id
+
+    with pytest.raises(DBAPIError, match="Audit logs are append-only"):
+        with db_session.begin_nested():
+            db_session.execute(
+                update(AuditLog)
+                .where(AuditLog.id == event_id)
+                .values(description="Modified description.")
+            )
+
+
+def test_audit_logs_reject_deletes(
+    authenticated_client,
+    db_session,
+):
+    workspace_id = create_personal_workspace(
+        authenticated_client
+    )
+    user = get_user(
+        db_session,
+        "workspace.test@example.com",
+    )
+
+    event = record_audit_event(
+        db_session,
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        action="workspace.created",
+        resource_type="Workspace",
+        resource_id=workspace_id,
+        description="Protected event.",
+    )
+    db_session.flush()
+    event_id = event.id
+
+    with pytest.raises(DBAPIError, match="Audit logs are append-only"):
+        with db_session.begin_nested():
+            db_session.execute(
+                delete(AuditLog).where(AuditLog.id == event_id)
+            )
+
+
+def test_audit_logs_reject_truncate(
+    authenticated_client,
+    db_session,
+):
+    workspace_id = create_personal_workspace(
+        authenticated_client
+    )
+    user = get_user(
+        db_session,
+        "workspace.test@example.com",
+    )
+
+    record_audit_event(
+        db_session,
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        action="workspace.created",
+        resource_type="Workspace",
+        resource_id=workspace_id,
+        description="Protected event.",
+    )
+    db_session.flush()
+
+    with pytest.raises(DBAPIError, match="Audit logs are append-only"):
+        with db_session.begin_nested():
+            db_session.execute(
+                text("TRUNCATE TABLE audit_logs")
+            )
+
+
+def test_audit_actor_cannot_be_deleted(
+    authenticated_client,
+    db_session,
+):
+    workspace_id = create_personal_workspace(
+        authenticated_client
+    )
+    owner = get_user(
+        db_session,
+        "workspace.test@example.com",
+    )
+
+    actor = User(
+        email=f"audit.actor.{uuid4().hex}@example.com",
+        password_hash="test-hash",
+        full_name="Independent Audit Actor",
+    )
+    db_session.add(actor)
+    db_session.flush()
+
+    record_audit_event(
+        db_session,
+        workspace_id=workspace_id,
+        actor_id=actor.id,
+        action="workspace.created",
+        resource_type="Workspace",
+        resource_id=workspace_id,
+        description="Actor attribution must be preserved.",
+    )
+    db_session.flush()
+
+    with pytest.raises(DBAPIError):
+        with db_session.begin_nested():
+            db_session.execute(
+                delete(User).where(User.id == actor.id)
+            )
+
+    assert db_session.scalar(
+        select(User).where(User.id == actor.id)
+    ) is not None

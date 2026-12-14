@@ -11,6 +11,7 @@ import {
   getExperiments,
   getStrategyProposals,
   rejectStrategyProposal,
+  replayExperimentRun,
 } from '../../api/experiments'
 
 import { getWorkspaces } from '../../api/workspaces'
@@ -24,6 +25,7 @@ import type {
   ExperimentDetailResponse,
   ExperimentEvaluationResponse,
   SimulationRunResponse,
+  SimulationReplayResponse,
   StrategyProposalResponse,
   WaterAllocationOutput,
 } from './simulationTypes'
@@ -47,6 +49,274 @@ function formatDate(value: string | null): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value))
+}
+
+function escapeCsvValue(value: string | number | null | undefined): string {
+  const text = value === null || value === undefined ? '' : String(value)
+  return `"${text.replace(/"/g, '""')}"`
+}
+
+function escapeHtml(value: string | number | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function getExportFilename(name: string): string {
+  const safeName = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+  return safeName || 'experiment'
+}
+
+function downloadExportFile(
+  content: string,
+  filename: string,
+  mimeType: string,
+) {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function exportExperimentCsv(
+  experiment: ExperimentDetailResponse,
+  evaluation: ExperimentEvaluationResponse | null,
+) {
+  const completedRuns = experiment.runs.filter(
+    (run) => run.status === 'completed' && run.output !== null,
+  )
+
+  const headers = [
+    'Experiment ID',
+    'Experiment Name',
+    'Environment Version ID',
+    'Run ID',
+    'Run Number',
+    'Strategy',
+    'Engine Version',
+    'Simulation Horizon Hours',
+    'Started At',
+    'Completed At',
+    'Total Available Water (L)',
+    'Total Required Water (L)',
+    'Total Allocated Water (L)',
+    'Total Unmet Demand (L)',
+    'Overall Satisfaction (%)',
+    'Hospital Satisfaction (%)',
+    'Zone Satisfaction (%)',
+    'Water Utilization (%)',
+    'Constraint Compliance (%)',
+    'Constraints Passed',
+    'Constraints Total',
+  ]
+
+  const rows = completedRuns.map((run) => {
+    const output = run.output!
+    const metrics = evaluation?.runs.find(
+      (item) => item.run_id === run.id,
+    )?.metrics
+
+    const passedCount = output.constraints.filter(
+      (constraint) => constraint.passed,
+    ).length
+
+    return [
+      experiment.id,
+      experiment.name,
+      experiment.environment_version_id,
+      run.id,
+      run.run_number,
+      run.strategy_name,
+      run.engine_version,
+      run.simulation_horizon_hours,
+      run.started_at,
+      run.completed_at,
+      output.total_available_water,
+      metrics?.total_required_water ?? '',
+      output.total_allocated_water,
+      output.total_unmet_demand,
+      metrics?.overall_demand_satisfaction_rate ?? '',
+      metrics?.hospital_demand_satisfaction_rate ?? '',
+      metrics?.zone_demand_satisfaction_rate ?? '',
+      metrics?.water_utilization_rate ?? '',
+      metrics?.constraint_compliance_rate ?? '',
+      passedCount,
+      output.constraints.length,
+    ]
+  })
+
+  const csv = [
+    headers.map(escapeCsvValue).join(','),
+    ...rows.map((row) => row.map(escapeCsvValue).join(',')),
+  ].join('\r\n')
+
+  const filename = `${getExportFilename(experiment.name)}-results.csv`
+
+  downloadExportFile(csv, filename, 'text/csv;charset=utf-8')
+}
+
+function exportExperimentHtmlReport(
+  experiment: ExperimentDetailResponse,
+  evaluation: ExperimentEvaluationResponse | null,
+) {
+  const completedRuns = experiment.runs.filter(
+    (run) => run.status === 'completed' && run.output !== null,
+  )
+
+  const tableRows = completedRuns.map((run) => {
+    const output = run.output!
+    const metrics = evaluation?.runs.find(
+      (item) => item.run_id === run.id,
+    )?.metrics
+
+    const passedCount = output.constraints.filter(
+      (constraint) => constraint.passed,
+    ).length
+
+    const percentage = (value: string | null | undefined) =>
+      value === null || value === undefined ? 'Unavailable' : `${value}%`
+
+    const cells = [
+      `#${run.run_number}`,
+      run.strategy_name,
+      run.engine_version,
+      `${run.simulation_horizon_hours} hours`,
+      metrics?.total_required_water
+        ? `${metrics.total_required_water} L`
+        : 'Unavailable',
+      `${output.total_allocated_water} L`,
+      `${output.total_unmet_demand} L`,
+      percentage(metrics?.overall_demand_satisfaction_rate),
+      percentage(metrics?.hospital_demand_satisfaction_rate),
+      percentage(metrics?.zone_demand_satisfaction_rate),
+      percentage(metrics?.water_utilization_rate),
+      percentage(metrics?.constraint_compliance_rate),
+      `${passedCount}/${output.constraints.length}`,
+    ]
+
+    return `<tr>${cells
+      .map((cell) => `<td>${escapeHtml(cell)}</td>`)
+      .join('')}</tr>`
+  })
+
+  const generatedAt = new Date().toISOString()
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${escapeHtml(experiment.name)} - Simulation Report</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    color: #1e293b;
+    margin: 36px;
+    line-height: 1.5;
+  }
+  h1, h2 { color: #111827; }
+  .metadata {
+    background: #f1f5f9;
+    padding: 18px;
+    border-radius: 8px;
+    margin: 20px 0;
+  }
+  .metadata p { margin: 6px 0; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 1100px;
+    font-size: 12px;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 9px;
+    text-align: left;
+  }
+  th { background: #e2e8f0; }
+  tr:nth-child(even) { background: #f8fafc; }
+  .note { color: #475569; font-size: 13px; }
+  @media print {
+    body { margin: 12mm; }
+    .table-wrap { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<h1>Simulation Experiment Report</h1>
+
+<div class="metadata">
+  <p><strong>Experiment:</strong> ${escapeHtml(experiment.name)}</p>
+  <p><strong>Experiment ID:</strong> ${experiment.id}</p>
+  <p><strong>Environment Version ID:</strong> ${experiment.environment_version_id}</p>
+  <p><strong>Description:</strong> ${escapeHtml(experiment.description || 'No description provided.')}</p>
+  <p><strong>Created:</strong> ${escapeHtml(experiment.created_at)}</p>
+  <p><strong>Report generated (UTC):</strong> ${escapeHtml(generatedAt)}</p>
+  <p><strong>Saved runs:</strong> ${experiment.runs.length}</p>
+  <p><strong>Completed runs included:</strong> ${completedRuns.length}</p>
+  <p><strong>Evaluation version:</strong> ${escapeHtml(evaluation?.evaluation_version || 'Not available')}</p>
+</div>
+
+<h2>Strategy Comparison</h2>
+<p class="note">
+  Results are based on completed saved simulation runs.
+  Evaluation metrics are matched by run ID. Unavailable metrics are
+  explicitly identified rather than estimated.
+</p>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+  <th>Run</th>
+  <th>Strategy</th>
+  <th>Engine</th>
+  <th>Horizon</th>
+  <th>Required Water</th>
+  <th>Allocated Water</th>
+  <th>Unmet Demand</th>
+  <th>Overall Satisfaction</th>
+  <th>Hospital Satisfaction</th>
+  <th>Zone Satisfaction</th>
+  <th>Water Utilization</th>
+  <th>Constraint Compliance</th>
+  <th>Constraints Passed</th>
+</tr>
+</thead>
+<tbody>
+${tableRows.length > 0 ? tableRows.join('\n') : '<tr><td colspan="13">No completed simulation runs are available.</td></tr>'}
+</tbody>
+</table>
+</div>
+
+<h2>Report Notes</h2>
+<p class="note">
+  This report is generated from saved experiment records.
+  It does not execute or modify simulations. Constraint counts are taken
+  from each saved simulation output.
+</p>
+</body>
+</html>`
+
+  const filename = `${getExportFilename(experiment.name)}-report.html`
+
+  downloadExportFile(html, filename, 'text/html;charset=utf-8')
 }
 
 function SimulationResults({ result }: { result: WaterAllocationOutput }) {
@@ -87,6 +357,102 @@ function SimulationResults({ result }: { result: WaterAllocationOutput }) {
           <small>Litres</small>
         </article>
       </div>
+
+      <section className="experiment-allocation-chart">
+        <div className="experiment-subheading">
+          <h4>Water allocation by destination</h4>
+          <span>Allocated vs unmet demand</span>
+        </div>
+
+        {result.destinations.length === 0 ? (
+          <p className="experiment-no-data">
+            No destination data is available for visualization.
+          </p>
+        ) : (
+          <div className="experiment-allocation-chart-list">
+            {result.destinations.map((destination) => {
+              const required = Number(destination.required_water)
+              const allocated = Number(destination.allocated_water)
+              const unmet = Number(destination.unmet_demand)
+
+              const hasDemand =
+                Number.isFinite(required) &&
+                Number.isFinite(allocated) &&
+                Number.isFinite(unmet) &&
+                required > 0
+
+              const allocatedPercentage = hasDemand
+                ? Math.min(100, Math.max(0, (allocated / required) * 100))
+                : 0
+
+              const unmetPercentage = hasDemand
+                ? Math.min(100, Math.max(0, (unmet / required) * 100))
+                : 0
+
+              return (
+                <article
+                  className="experiment-allocation-chart-item"
+                  key={destination.entity_id}
+                >
+                  <div className="experiment-allocation-chart-heading">
+                    <strong>{destination.name}</strong>
+                    <span>Priority {destination.priority}/10</span>
+                  </div>
+
+                  {hasDemand ? (
+                    <>
+                      <div
+                        className="experiment-allocation-bar"
+                        role="img"
+                        aria-label={`${destination.name}: ${allocatedPercentage.toFixed(2)} percent allocated, ${unmetPercentage.toFixed(2)} percent unmet`}
+                      >
+                        <div
+                          className="experiment-allocation-bar-allocated"
+                          style={{
+                            width: `${allocatedPercentage}%`,
+                          }}
+                        />
+                        <div
+                          className="experiment-allocation-bar-unmet"
+                          style={{
+                            width: `${unmetPercentage}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="experiment-allocation-chart-values">
+                        <span>
+                          Allocated: {formatQuantity(destination.allocated_water)} L
+                          ({allocatedPercentage.toFixed(2)}%)
+                        </span>
+                        <span>
+                          Unmet: {formatQuantity(destination.unmet_demand)} L
+                          ({unmetPercentage.toFixed(2)}%)
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="experiment-no-data">
+                      No demand recorded for this destination.
+                    </p>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        )}
+
+        <div className="experiment-allocation-chart-legend">
+          <span>
+            <i className="experiment-allocation-legend-allocated" />
+            Allocated
+          </span>
+          <span>
+            <i className="experiment-allocation-legend-unmet" />
+            Unmet demand
+          </span>
+        </div>
+      </section>
 
       <section className="experiment-result-section">
         <div className="experiment-subheading">
@@ -192,6 +558,8 @@ function ExperimentEvaluationReport({
       </section>
     )
   }
+
+
 
   if (error) {
     return (
@@ -458,11 +826,178 @@ function SimulationComparison({
               )
             })}
           </tbody>
+
         </table>
+      </div>
+
+      <div className="experiment-strategy-chart">
+        <div className="experiment-subheading">
+          <h4>Strategy performance visualization</h4>
+          <span>Evaluation metrics (%)</span>
+        </div>
+
+        {completedRuns.map((run) => {
+          const metrics = evaluation?.runs.find(
+            (item) => item.run_id === run.id,
+          )?.metrics
+
+          const chartMetrics = [
+            {
+              label: 'Demand satisfaction',
+              value: metrics?.overall_demand_satisfaction_rate,
+              className: 'experiment-chart-satisfaction',
+            },
+            {
+              label: 'Water utilization',
+              value: metrics?.water_utilization_rate,
+              className: 'experiment-chart-utilization',
+            },
+          ]
+
+          return (
+            <article
+              className="experiment-strategy-chart-run"
+              key={run.id}
+            >
+              <div className="experiment-strategy-chart-heading">
+                <strong>
+                  Run #{run.run_number} · {run.strategy_name}
+                </strong>
+              </div>
+
+              {chartMetrics.map((metric) => {
+                const value =
+                  metric.value == null ? null : Number(metric.value)
+
+                const validValue =
+                  value !== null &&
+                  Number.isFinite(value) &&
+                  value >= 0 &&
+                  value <= 100
+
+                return (
+                  <div
+                    className="experiment-strategy-chart-metric"
+                    key={metric.label}
+                  >
+                    <div className="experiment-strategy-chart-label">
+                      <span>{metric.label}</span>
+                      <strong>
+                        {validValue ? `${value.toFixed(2)}%` : '—'}
+                      </strong>
+                    </div>
+
+                    <div
+                      className="experiment-strategy-chart-track"
+                      role="img"
+                      aria-label={
+                        validValue
+                          ? `${metric.label}: ${value.toFixed(2)} percent`
+                          : `${metric.label}: unavailable`
+                      }
+                    >
+                      {validValue && (
+                        <div
+                          className={metric.className}
+                          style={{ width: `${value}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </article>
+          )
+        })}
+
+        <div className="experiment-strategy-chart-legend">
+          <span>
+            <i className="experiment-chart-satisfaction" />
+            Demand satisfaction
+          </span>
+          <span>
+            <i className="experiment-chart-utilization" />
+            Water utilization
+          </span>
+
+        </div>
+      </div>
+
+      <div className="experiment-constraint-chart">
+        <div className="experiment-subheading">
+          <h4>Constraint compliance visualization</h4>
+          <span>Passed vs failed constraints</span>
+        </div>
+
+        {completedRuns.map((run) => {
+          const constraints = run.output!.constraints
+          const total = constraints.length
+          const passed = constraints.filter(
+            (constraint) => constraint.passed,
+          ).length
+          const failed = total - passed
+
+          const passedPercentage =
+            total > 0 ? (passed / total) * 100 : 0
+          const failedPercentage =
+            total > 0 ? (failed / total) * 100 : 0
+
+          return (
+            <article
+              className="experiment-constraint-chart-run"
+              key={run.id}
+            >
+              <div className="experiment-strategy-chart-heading">
+                <strong>
+                  Run #{run.run_number} · {run.strategy_name}
+                </strong>
+                <span>
+                  {total > 0 ? `${passed}/${total} passed` : 'No constraints'}
+                </span>
+              </div>
+
+              {total > 0 ? (
+                <>
+                  <div
+                    className="experiment-constraint-chart-track"
+                    role="img"
+                    aria-label={`${passed} constraints passed and ${failed} failed`}
+                  >
+                    <div
+                      className="experiment-constraint-chart-passed"
+                      style={{ width: `${passedPercentage}%` }}
+                    />
+                    <div
+                      className="experiment-constraint-chart-failed"
+                      style={{ width: `${failedPercentage}%` }}
+                    />
+                  </div>
+
+                  <div className="experiment-constraint-chart-counts">
+                    <span>
+                      <i className="experiment-constraint-chart-passed" />
+                      Passed: {passed}
+                    </span>
+                    <span>
+                      <i className="experiment-constraint-chart-failed" />
+                      Failed: {failed}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="experiment-constraint-chart-empty">
+                  No constraints were recorded for this run.
+                </p>
+              )}
+            </article>
+          )
+        })}
       </div>
     </section>
   )
 }
+
+
 
 function StrategyProposalCard({
   proposal,
@@ -625,6 +1160,11 @@ export default function ExperimentsPage({
     useState<ExperimentEvaluationResponse | null>(null)
   const [isEvaluationLoading, setIsEvaluationLoading] = useState(false)
   const [evaluationError, setEvaluationError] = useState('')
+
+  const [replayResult, setReplayResult] =
+    useState<SimulationReplayResponse | null>(null)
+  const [isReplaying, setIsReplaying] = useState(false)
+  const [replayError, setReplayError] = useState('')
 
   const [experimentName, setExperimentName] = useState('')
   const [experimentDescription, setExperimentDescription] = useState('')
@@ -1102,6 +1642,48 @@ export default function ExperimentsPage({
     }
   }
 
+  async function handleReplayRun() {
+  const runToReplay =
+    selectedExperiment?.runs.find(
+      (run) => run.id === selectedRunId,
+    ) ??
+    selectedExperiment?.runs[
+      (selectedExperiment?.runs.length ?? 0) - 1
+    ] ??
+    null
+
+  if (
+    !selectedExperiment ||
+    !runToReplay ||
+    runToReplay.status !== 'completed' ||
+    !runToReplay.output ||
+    isReplaying
+  ) {
+    return
+  }
+
+  setIsReplaying(true)
+  setReplayError('')
+  setReplayResult(null)
+
+  try {
+    const result = await replayExperimentRun(
+      selectedExperiment.id,
+      runToReplay.id,
+    )
+
+    setReplayResult(result)
+  } catch (error) {
+    setReplayError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to replay this simulation run.',
+    )
+  } finally {
+    setIsReplaying(false)
+  }
+}
+
   const selectedRun: SimulationRunResponse | null =
     selectedExperiment?.runs.find(
       (run) => run.id === selectedRunId,
@@ -1388,6 +1970,34 @@ export default function ExperimentsPage({
               ) : (
                 <>
                   <div className="experiment-detail-heading">
+
+<div className="experiment-export-actions">
+  <button
+    type="button"
+    className="secondary-button"
+    onClick={() =>
+      exportExperimentCsv(selectedExperiment, evaluation)
+    }
+    disabled={
+      selectedExperiment.runs.every(
+        (run) => run.status !== 'completed' || run.output === null,
+      )
+    }
+  >
+    Export CSV
+  </button>
+
+  <button
+    type="button"
+    className="secondary-button"
+    onClick={() =>
+      exportExperimentHtmlReport(selectedExperiment, evaluation)
+    }
+  >
+    Download report
+  </button>
+</div>
+
                     <div>
                       <span className="experiment-kicker">
                         EXPERIMENT #{selectedExperiment.id}
@@ -1622,6 +2232,74 @@ export default function ExperimentsPage({
                           This run has no completed output yet.
                         </div>
                       )}
+
+                        {selectedRun.status === 'completed' &&
+                          selectedRun.output && (
+                            <div className="experiment-replay-panel">
+                              <div className="experiment-replay-actions">
+                                <div>
+                                  <h5>Reproducibility check</h5>
+                                  <p>
+                                    Replay uses the saved input snapshot and does not
+                                    create a new run.
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={handleReplayRun}
+                                  disabled={isReplaying}
+                                >
+                                  {isReplaying
+                                    ? 'Replaying…'
+                                    : 'Replay saved run'}
+                                </button>
+                              </div>
+
+                              {replayError && (
+                                <div
+                                  className="experiment-message experiment-message-error"
+                                  role="alert"
+                                >
+                                  {replayError}
+                                </div>
+                              )}
+
+                              {replayResult?.run_id === selectedRun.id && (
+                                <>
+                                  <div
+                                    className={`experiment-message ${
+                                      replayResult.reproduced
+                                        ? 'experiment-message-success'
+                                        : 'experiment-message-error'
+                                    }`}
+                                    role="status"
+                                    aria-live="polite"
+                                  >
+                                    {replayResult.reproduced
+                                      ? 'Reproduced: replay output exactly matches the saved output.'
+                                      : 'Mismatch: replay output differs from the saved output.'}
+                                  </div>
+
+                                  <div className="experiment-replay-comparison">
+                                    <div>
+                                      <h5>Original saved output</h5>
+                                      <SimulationResults
+                                        result={replayResult.original_output}
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <h5>Replay output</h5>
+                                      <SimulationResults
+                                        result={replayResult.replay_output}
+                                      />
+                                    </div>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          )}
                     </section>
                   )}
                 </>

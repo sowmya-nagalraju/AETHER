@@ -11,10 +11,15 @@ from app.models.strategy_proposal import StrategyProposal
 from app.models.workspace import Workspace
 from app.schemas.experiment import ExperimentCreate
 from app.services.audit_service import record_audit_event
+from app.services.notification_service import create_notification
 from app.services.workspace_access_service import workspace_access_condition
 from app.simulation.evaluation import (
     EVALUATION_VERSION,
     evaluate_water_allocation,
+)
+from app.simulation.contracts import (
+    WaterAllocationInput,
+    WaterAllocationOutput,
 )
 from app.simulation.snapshot_builder import build_water_allocation_snapshot
 from app.simulation.strategies import (
@@ -250,6 +255,27 @@ def create_simulation_run(
 
     run.completed_at = datetime.now(timezone.utc)
 
+    if run.status == "completed":
+        create_notification(
+            db,
+            recipient_user_id=owner_id,
+            workspace_id=workspace_id,
+            notification_type="experiment.completed",
+            title="Simulation completed",
+            message=(
+                f"Simulation run {run.run_number} for experiment "
+                f"'{experiment.name}' completed successfully."
+            ),
+            resource_type="Experiment",
+            resource_id=experiment.id,
+            metadata={
+                "experiment_id": experiment.id,
+                "run_id": run.id,
+                "run_number": run.run_number,
+                "strategy_name": run.strategy_name,
+            },
+        )
+
     record_audit_event(
         db,
         workspace_id=workspace_id,
@@ -317,4 +343,95 @@ def evaluate_experiment_runs(
         "experiment_id": experiment.id,
         "evaluation_version": EVALUATION_VERSION,
         "runs": evaluated_runs,
+    }
+
+def replay_simulation_run(
+    db: Session,
+    owner_id: int,
+    experiment_id: int,
+    run_id: int,
+) -> dict | None:
+    experiment = db.scalar(
+        _owned_experiment_statement(owner_id)
+        .where(Experiment.id == experiment_id)
+    )
+
+    if experiment is None:
+        return None
+
+    run = db.scalar(
+        select(SimulationRun).where(
+            SimulationRun.id == run_id,
+            SimulationRun.experiment_id == experiment_id,
+        )
+    )
+
+    if run is None:
+        return None
+
+    if run.status != "completed":
+        raise ValueError("Only completed simulation runs can be replayed.")
+
+    if run.output is None or run.strategy_proposal_id is None:
+        raise ValueError("The saved simulation run is incomplete.")
+
+    proposal = db.scalar(
+        select(StrategyProposal).where(
+            StrategyProposal.id == run.strategy_proposal_id,
+            StrategyProposal.experiment_id == experiment_id,
+            StrategyProposal.environment_version_id
+            == experiment.environment_version_id,
+        )
+    )
+
+    if proposal is None:
+        raise ValueError("The original strategy proposal was not found.")
+
+    strategy = proposal.strategy_key
+
+    if strategy not in STRATEGY_METADATA:
+        raise ValueError("The original simulation strategy is unsupported.")
+
+    metadata = STRATEGY_METADATA[strategy]
+
+    if (
+        metadata["engine_version"] != run.engine_version
+        or metadata["name"] != run.strategy_name
+    ):
+        raise ValueError("The original simulation engine version is unavailable.")
+
+    try:
+        simulation_input = WaterAllocationInput.model_validate(
+            run.input_snapshot
+        )
+        original_output = WaterAllocationOutput.model_validate(
+            run.output
+        )
+    except Exception as error:
+        raise ValueError("The saved simulation data is invalid.") from error
+
+    if (
+        simulation_input.environment_version_id
+        != experiment.environment_version_id
+        or simulation_input.simulation_horizon_hours
+        != run.simulation_horizon_hours
+    ):
+        raise ValueError("The saved simulation snapshot does not match the run.")
+
+    replay_output = run_water_allocation_strategy(
+        simulation_input,
+        strategy,
+    )
+
+    original_data = original_output.model_dump(mode="json")
+    replay_data = replay_output.model_dump(mode="json")
+
+    return {
+        "run_id": run.id,
+        "experiment_id": experiment.id,
+        "strategy_name": run.strategy_name,
+        "engine_version": run.engine_version,
+        "reproduced": original_data == replay_data,
+        "original_output": original_data,
+        "replay_output": replay_data,
     }

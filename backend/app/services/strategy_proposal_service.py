@@ -11,8 +11,11 @@ from app.models.environment import Environment
 from app.models.environment_version import EnvironmentVersion
 from app.models.experiment import Experiment
 from app.models.strategy_proposal import StrategyProposal
+from app.models.team import Team
+from app.models.team_member import TeamMember
 from app.models.workspace import Workspace
 from app.services.audit_service import record_audit_event
+from app.services.notification_service import create_notification
 from app.services.workspace_access_service import (
     workspace_access_condition,
     workspace_management_condition,
@@ -52,6 +55,38 @@ def _owned_experiment_statement(
     )
 
 
+def _workspace_manager_ids(
+    db: Session,
+    workspace_id: int,
+) -> list[int]:
+    workspace = db.get(Workspace, workspace_id)
+
+    if workspace is None:
+        raise RuntimeError(
+            "Could not determine the experiment workspace."
+        )
+
+    if workspace.team_id is None:
+        return [workspace.owner_id]
+
+    return list(
+        db.scalars(
+            select(TeamMember.user_id)
+            .join(
+                Team,
+                TeamMember.team_id == Team.id,
+            )
+            .where(
+                TeamMember.team_id == workspace.team_id,
+                TeamMember.role == "leader",
+                TeamMember.status == "active",
+                Team.is_archived.is_(False),
+            )
+            .order_by(TeamMember.user_id)
+        ).all()
+    )
+
+
 def generate_proposals(
     db: Session,
     owner_id: int,
@@ -74,9 +109,7 @@ def generate_proposals(
     )
 
     observer_report = observe_water_allocation(simulation_input)
-
     research_report = research_water_allocation(observer_report)
-
     strategist_report = develop_strategy_proposals(research_report)
 
     proposals = [
@@ -95,6 +128,7 @@ def generate_proposals(
             research_version=research_report.agent_version,
             strategist_version=strategist_report.agent_version,
             status="pending",
+            created_by_user_id=owner_id,
         )
         for proposal in strategist_report.strategy_proposals
     ]
@@ -138,6 +172,36 @@ def generate_proposals(
                     "strategy_name": proposal.strategy_name,
                 },
             )
+
+        if proposals:
+            manager_ids = _workspace_manager_ids(
+                db,
+                workspace_id,
+            )
+
+            proposal_ids = [proposal.id for proposal in proposals]
+            proposal_count = len(proposals)
+
+            for manager_id in manager_ids:
+                create_notification(
+                    db,
+                    recipient_user_id=manager_id,
+                    workspace_id=workspace_id,
+                    notification_type="strategy_proposal.pending_approval",
+                    title="Strategy proposals awaiting approval",
+                    message=(
+                        f"{proposal_count} strategy proposal(s) for "
+                        f"experiment '{experiment.name}' are awaiting "
+                        f"your review."
+                    ),
+                    resource_type="Experiment",
+                    resource_id=experiment.id,
+                    metadata={
+                        "experiment_id": experiment.id,
+                        "proposal_ids": proposal_ids,
+                        "proposal_count": proposal_count,
+                    },
+                )
 
         db.commit()
 
@@ -224,6 +288,12 @@ def decide_proposal(
             f"Approved strategy proposal '{proposal.strategy_name}' "
             f"for experiment '{experiment.name}'."
         )
+        notification_type = "strategy_proposal.approved"
+        notification_title = "Strategy proposal approved"
+        notification_message = (
+            f"Your strategy proposal '{proposal.strategy_name}' "
+            f"for experiment '{experiment.name}' was approved."
+        )
 
     elif decision == "reject":
         proposal.status = "rejected"
@@ -233,6 +303,12 @@ def decide_proposal(
         audit_description = (
             f"Rejected strategy proposal '{proposal.strategy_name}' "
             f"for experiment '{experiment.name}'."
+        )
+        notification_type = "strategy_proposal.rejected"
+        notification_title = "Strategy proposal rejected"
+        notification_message = (
+            f"Your strategy proposal '{proposal.strategy_name}' "
+            f"for experiment '{experiment.name}' was rejected."
         )
 
     else:
@@ -269,6 +345,25 @@ def decide_proposal(
                 "strategy_name": proposal.strategy_name,
             },
         )
+
+        if proposal.created_by_user_id is not None:
+            create_notification(
+                db,
+                recipient_user_id=proposal.created_by_user_id,
+                workspace_id=workspace_id,
+                notification_type=notification_type,
+                title=notification_title,
+                message=notification_message,
+                resource_type="StrategyProposal",
+                resource_id=proposal.id,
+                metadata={
+                    "experiment_id": experiment.id,
+                    "proposal_id": proposal.id,
+                    "strategy_key": proposal.strategy_key,
+                    "strategy_name": proposal.strategy_name,
+                    "decision_actor_id": user_id,
+                },
+            )
 
         db.commit()
         db.refresh(proposal)

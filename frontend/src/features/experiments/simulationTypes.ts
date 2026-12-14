@@ -151,3 +151,13 @@ export interface ExperimentEvaluationResponse {
   evaluation_version: string
   runs: ExperimentEvaluationRun[]
 }
+
+export interface SimulationReplayResponse {
+  run_id: number
+  experiment_id: number
+  strategy_name: string
+  engine_version: string
+  reproduced: boolean
+  original_output: WaterAllocationOutput
+  replay_output: WaterAllocationOutput
+}
