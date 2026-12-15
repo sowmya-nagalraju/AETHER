@@ -1,0 +1,131 @@
+name: AETHER CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aether_ci
+          POSTGRES_PASSWORD: aether_ci_password
+          POSTGRES_DB: aether
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aether_ci -d aether"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: aether
+      DB_USER: aether_ci
+      DB_PASSWORD: aether_ci_password
+      TEST_DB_NAME: aether_test
+      TEST_DB_USER: aether_ci
+      TEST_DB_PASSWORD: aether_ci_password
+      JWT_SECRET_KEY: ci-only-secret-key-not-for-production
+      TRUSTED_ORIGINS: http://localhost:5173
+      AUTH_COOKIE_SECURE: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Create test database
+        run: |
+          PGPASSWORD="$DB_PASSWORD" createdb \
+            --host "$DB_HOST" \
+            --port "$DB_PORT" \
+            --username "$DB_USER" \
+            "$TEST_DB_NAME"
+
+      - name: Validate Python syntax
+        run: python -m compileall -q app tests
+
+      - name: Check migration heads
+        run: alembic heads
+        working-directory: .
+
+      - name: Apply database migrations
+        run: alembic upgrade head
+        working-directory: .
+
+      - name: Run backend tests
+        run: python -m pytest tests -q
+
+  frontend:
+    name: Frontend Build and Lint
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build
+
+  docker:
+    name: Docker Image Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: |
+          docker build \
+            --file backend/Dockerfile \
+            --tag aether-backend:ci \
+            backend

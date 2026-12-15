@@ -52,6 +52,110 @@ def _percentage(
     )
 
 
+def _validate_allocation_records(
+    simulation_input: WaterAllocationInput,
+    output: WaterAllocationOutput,
+    destinations_by_id: dict,
+) -> None:
+    reservoirs_by_id = {
+        reservoir.entity_id: reservoir
+        for reservoir in simulation_input.reservoirs
+    }
+
+    demands_by_id = {
+        demand.entity_id: demand
+        for demand in simulation_input.demands
+    }
+
+    connections_by_pair = {
+        (
+            connection.source_entity_id,
+            connection.target_entity_id,
+        ): connection
+        for connection in simulation_input.connections
+    }
+
+    allocated_by_reservoir: dict[int, Decimal] = {}
+    allocated_by_connection: dict[tuple[int, int], Decimal] = {}
+    allocated_by_destination: dict[int, Decimal] = {}
+
+    seen_pairs: set[tuple[int, int]] = set()
+
+    for allocation in output.allocations:
+        source_id = allocation.source_entity_id
+        target_id = allocation.target_entity_id
+        quantity = allocation.allocated_water
+        pair = (source_id, target_id)
+
+        if source_id not in reservoirs_by_id:
+            raise ValueError(
+                f"Allocation references unknown reservoir {source_id}."
+            )
+
+        if target_id not in demands_by_id:
+            raise ValueError(
+                f"Allocation references unknown demand destination {target_id}."
+            )
+
+        if pair not in connections_by_pair:
+            raise ValueError(
+                f"Allocation references a missing supply connection "
+                f"from {source_id} to {target_id}."
+            )
+
+        if pair in seen_pairs:
+            raise ValueError(
+                f"Output contains duplicate allocation records "
+                f"for connection {source_id} to {target_id}."
+            )
+
+        seen_pairs.add(pair)
+
+        if quantity <= ZERO:
+            raise ValueError(
+                "Allocation quantities must be greater than zero."
+            )
+
+        allocated_by_reservoir[source_id] = (
+            allocated_by_reservoir.get(source_id, ZERO) + quantity
+        )
+
+        allocated_by_connection[pair] = (
+            allocated_by_connection.get(pair, ZERO) + quantity
+        )
+
+        allocated_by_destination[target_id] = (
+            allocated_by_destination.get(target_id, ZERO) + quantity
+        )
+
+    for reservoir_id, allocated in allocated_by_reservoir.items():
+        available = reservoirs_by_id[reservoir_id].available_water
+
+        if allocated > available:
+            raise ValueError(
+                f"Allocations exceed available supply for reservoir "
+                f"{reservoir_id}."
+            )
+
+    for pair, allocated in allocated_by_connection.items():
+        capacity = connections_by_pair[pair].capacity
+
+        if allocated > capacity:
+            raise ValueError(
+                f"Allocation exceeds connection capacity "
+                f"from {pair[0]} to {pair[1]}."
+            )
+
+    for destination_id, destination in destinations_by_id.items():
+        allocated = allocated_by_destination.get(destination_id, ZERO)
+
+        if allocated != destination.allocated_water:
+            raise ValueError(
+                f"Allocation records do not reconcile with destination "
+                f"{destination_id}."
+            )
+
+
 def evaluate_water_allocation(
     input_snapshot: dict[str, Any],
     output_data: dict[str, Any],
@@ -97,6 +201,12 @@ def evaluate_water_allocation(
             "Output destinations are missing from the input snapshot "
             "or contain unknown destinations."
         )
+
+    _validate_allocation_records(
+        simulation_input,
+        output,
+        destinations_by_id,
+    )
 
     total_required = ZERO
     total_allocated = ZERO

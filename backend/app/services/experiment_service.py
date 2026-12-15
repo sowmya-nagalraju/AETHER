@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, selectinload
@@ -24,11 +25,18 @@ from app.simulation.contracts import (
 from app.simulation.snapshot_builder import build_water_allocation_snapshot
 from app.simulation.strategies import (
     STRATEGY_METADATA,
-    StrategyKey,
     run_water_allocation_strategy,
 )
 
+
 ENGINE_VERSION = STRATEGY_METADATA["priority_first"]["engine_version"]
+
+STALE_SIMULATION_RUN_AGE = timedelta(minutes=15)
+SIMULATION_RUN_RECOVERY_BATCH_SIZE = 100
+
+SIMULATION_RUN_INTERRUPTED_MESSAGE = (
+    "Simulation execution was interrupted before completion."
+)
 
 
 def _owned_experiment_statement(owner_id: int) -> Select[tuple[Experiment]]:
@@ -119,7 +127,6 @@ def create_experiment(
     return experiment
 
 
-
 def get_experiments(
     db: Session,
     owner_id: int,
@@ -151,6 +158,7 @@ def get_experiment(
     )
 
     return db.scalar(statement)
+
 
 def create_simulation_run(
     db: Session,
@@ -236,26 +244,37 @@ def create_simulation_run(
         started_at=datetime.now(timezone.utc),
     )
 
+    # Persist the running state before executing the simulation.
     db.add(run)
     db.commit()
     db.refresh(run)
+
+    # Acquire and retain the execution lock for the entire simulation.
+    # If the process terminates, PostgreSQL releases the lock automatically.
+    locked_run = db.scalar(
+        select(SimulationRun)
+        .where(SimulationRun.id == run.id)
+        .with_for_update()
+    )
+
+    if locked_run is None:
+        raise RuntimeError(
+            "Simulation run could not be locked for execution."
+        )
 
     try:
         output = run_water_allocation_strategy(
             simulation_input,
             strategy,
         )
-
-        run.output = output.model_dump(mode="json")
-        run.status = "completed"
-
     except Exception:
-        run.status = "failed"
-        run.error_message = "Simulation execution failed."
+        # Keep the execution lock while recording the failure.
+        locked_run.status = "failed"
+        locked_run.error_message = "Simulation execution failed."
+    else:
+        locked_run.output = output.model_dump(mode="json")
+        locked_run.status = "completed"
 
-    run.completed_at = datetime.now(timezone.utc)
-
-    if run.status == "completed":
         create_notification(
             db,
             recipient_user_id=owner_id,
@@ -263,42 +282,137 @@ def create_simulation_run(
             notification_type="experiment.completed",
             title="Simulation completed",
             message=(
-                f"Simulation run {run.run_number} for experiment "
+                f"Simulation run {locked_run.run_number} for experiment "
                 f"'{experiment.name}' completed successfully."
             ),
             resource_type="Experiment",
             resource_id=experiment.id,
             metadata={
                 "experiment_id": experiment.id,
-                "run_id": run.id,
-                "run_number": run.run_number,
-                "strategy_name": run.strategy_name,
+                "run_id": locked_run.id,
+                "run_number": locked_run.run_number,
+                "strategy_name": locked_run.strategy_name,
             },
         )
+
+    locked_run.completed_at = datetime.now(timezone.utc)
 
     record_audit_event(
         db,
         workspace_id=workspace_id,
         actor_id=owner_id,
-        action=f"simulation_run.{run.status}",
+        action=f"simulation_run.{locked_run.status}",
         resource_type="SimulationRun",
-        resource_id=run.id,
+        resource_id=locked_run.id,
         description=(
-            f"Simulation run {run.run_number} for experiment "
-            f"'{experiment.name}' {run.status}."
+            f"Simulation run {locked_run.run_number} for experiment "
+            f"'{experiment.name}' {locked_run.status}."
         ),
         metadata={
             "experiment_id": experiment.id,
             "strategy_proposal_id": proposal.id,
-            "run_number": run.run_number,
-            "strategy_name": run.strategy_name,
+            "run_number": locked_run.run_number,
+            "strategy_name": locked_run.strategy_name,
         },
     )
 
     db.commit()
-    db.refresh(run)
+    db.refresh(locked_run)
 
-    return run
+    return locked_run
+
+
+def recover_stale_simulation_runs(
+    db: Session,
+    *,
+    stale_after: timedelta = STALE_SIMULATION_RUN_AGE,
+    batch_size: int = SIMULATION_RUN_RECOVERY_BATCH_SIZE,
+) -> int:
+    if stale_after.total_seconds() <= 0:
+        raise ValueError("stale_after must be positive.")
+
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive.")
+
+    now = datetime.now(timezone.utc)
+    stale_before = now - stale_after
+
+    statement = (
+        select(
+            SimulationRun,
+            Experiment.name,
+            Environment.workspace_id,
+        )
+        .join(
+            Experiment,
+            SimulationRun.experiment_id == Experiment.id,
+        )
+        .join(
+            EnvironmentVersion,
+            Experiment.environment_version_id == EnvironmentVersion.id,
+        )
+        .join(
+            Environment,
+            EnvironmentVersion.environment_id == Environment.id,
+        )
+        .where(
+            SimulationRun.status == "running",
+            SimulationRun.started_at.is_not(None),
+            SimulationRun.started_at < stale_before,
+        )
+        .order_by(
+            SimulationRun.started_at.asc(),
+            SimulationRun.id.asc(),
+        )
+        .limit(batch_size)
+        .with_for_update(
+            of=SimulationRun,
+            skip_locked=True,
+        )
+    )
+
+    try:
+        candidates = db.execute(statement).all()
+        recovered_count = 0
+
+        for run, experiment_name, workspace_id in candidates:
+            # Recheck status after acquiring the row lock.
+            if run.status != "running":
+                continue
+
+            run.status = "failed"
+            run.error_message = SIMULATION_RUN_INTERRUPTED_MESSAGE
+            run.completed_at = now
+
+            record_audit_event(
+                db,
+                workspace_id=workspace_id,
+                actor_id=None,
+                action="simulation_run.recovered",
+                resource_type="SimulationRun",
+                resource_id=run.id,
+                description=(
+                    f"Abandoned simulation run {run.run_number} for "
+                    f"experiment '{experiment_name}' was marked failed "
+                    "during stale-run recovery."
+                ),
+                metadata={
+                    "experiment_id": run.experiment_id,
+                    "run_number": run.run_number,
+                    "strategy_name": run.strategy_name,
+                    "recovery_reason": "execution_lock_released",
+                },
+            )
+
+            recovered_count += 1
+
+        db.commit()
+        return recovered_count
+
+    except Exception:
+        db.rollback()
+        raise
+
 
 def evaluate_experiment_runs(
     db: Session,
@@ -344,6 +458,7 @@ def evaluate_experiment_runs(
         "evaluation_version": EVALUATION_VERSION,
         "runs": evaluated_runs,
     }
+
 
 def replay_simulation_run(
     db: Session,

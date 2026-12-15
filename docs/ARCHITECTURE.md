@@ -1,88 +1,172 @@
-
 # AETHER — System Architecture
 
-Version: 1.0
-Status: Initial Architecture
+**Version:** 2.0
+**Status:** Implemented foundation with ongoing expansion
 
 ## 1. Product Overview
 
 AETHER is a virtual experimentation and intelligent simulation platform.
 
-Users create virtual environments, define goals, evaluate strategies,
-run controlled simulations, compare outcomes and preserve experiment history.
+It provides workflows for creating workspaces, defining versioned environments, modelling resources and relationships, executing deterministic experiments, evaluating strategies, and coordinating specialized agents with human approval.
+
+The platform begins as a modular monolith. Its architecture separates API responsibilities, business services, persistence, simulation execution, and background processing.
 
 ## 2. Technology Stack
 
 ### Frontend
+
 - React
 - TypeScript
 - Vite
-- Responsive UI
-- 2D visualization initially
+- Responsive application interface
+- API-driven application workflows
 
 ### Backend
-- Python
+
+- Python 3.11
 - FastAPI
 - Pydantic
+- SQLAlchemy
 - REST APIs
-- WebSockets
-
-### Simulation
-- Python-based deterministic simulation engine
-- Validated strategy inputs
-- Reproducible experiment execution
-
-### Agent System
-- Custom agent orchestrator initially
-- Specialized agents
-- Structured agent outputs
-- Human approval for important decisions
+- Authentication and authorization dependencies
 
 ### Database
+
 - PostgreSQL
-- SQLAlchemy
+- SQLAlchemy ORM
 - Alembic migrations
+- Transaction-managed persistence
+
+### Simulation
+
+- Deterministic Python simulation engine
+- Validated strategy inputs
+- Environment-version-aware experiments
+- Allocation and constraint evaluation
+- Reproducible experiment results
+
+### Agent System
+
+- Specialized agent workflows
+- Structured strategy proposals
+- Permission-aware decisions
+- Human approval for important actions
+
+### Background Processing
+
+- Dedicated simulation recovery worker
+- Configurable recovery polling interval
+- Configurable stale-run threshold
+- Bounded recovery batches
+- Graceful shutdown and retry handling
 
 ### Infrastructure
+
 - Docker
-- Redis when required
+- Docker Compose
 - GitHub Actions
-- Cloud deployment
+- PostgreSQL service integration for CI
 
 ## 3. Architecture Principles
 
-1. Modular monolith initially.
-2. Clear separation of responsibilities.
+1. Modular monolith before distributed services.
+2. Clear separation of API, service, model, and simulation responsibilities.
 3. Deterministic simulation results.
-4. Secure-by-design development.
-5. Immutable experiment history.
-6. Validated inputs and outputs.
-7. Automated testing.
-8. Human oversight of AI decisions.
+4. Secure-by-design authentication and authorization.
+5. Immutable audit history.
+6. Environment version consistency.
+7. Transaction safety and concurrency control.
+8. Background worker isolation.
+9. Automated verification.
+10. Human oversight of agent decisions.
 
-## 4. Core Product Modules
+## 4. Repository Structure
 
-- Workspace Management
-- Environment Builder
-- Scenario Management
-- Agent Orchestration
-- Simulation Engine
-- Experiment Management
-- Strategy Evaluation
-- Results Visualization
-- History and Replay
-- Reporting
+```text
+AETHER/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── db/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   ├── simulation/
+│   │   └── workers/
+│   ├── tests/
+│   ├── .dockerignore
+│   ├── .env.example
+│   ├── .env.docker.example
+│   ├── Dockerfile
+│   └── requirements.txt
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── FRONTEND_DESIGN.md
+├── frontend/
+├── compose.yaml
+├── alembic.ini
+└── README.md
+```
 
-## 5. Development Principles
+Actual runtime environment files containing credentials are excluded from version control.
 
-- Build one module at a time.
-- Test before integration.
-- Document architectural decisions.
-- Never hardcode simulation results.
-- Never expose secrets in source code.
-- Maintain consistent API contracts.
+## 5. Core Product Modules
 
-## 6. Initial Development Strategy
+### Workspace Management
 
-Build the simulation foundation first, then agent intelligence,
-then advanced visualization and deployment.
+- Workspace ownership and membership.
+- Team access control.
+- Workspace-scoped resources.
+
+### Environment and World Model
+
+- Versioned environments.
+- Entities, resources, and relationships.
+- Validation of environment changes.
+- Version-aware relationship operations.
+
+### Experiment Management
+
+- Experiment configuration.
+- Strategy comparison.
+- Simulation execution.
+- Strategy proposals and approval workflows.
+- Persisted experiment results.
+
+### Simulation Engine
+
+- Deterministic execution.
+- Allocation validation.
+- Constraint evaluation.
+- Recorded simulation outcomes.
+
+### Agent Workflows
+
+- Specialized agent responsibilities.
+- Structured proposals.
+- Permission-aware decision workflows.
+- Human approval boundaries.
+
+### History and Audit
+
+- Persisted experiment history.
+- Audit records for important operations.
+- Historical result inspection.
+
+### Notifications
+
+- Persistent notification records.
+- Read-state management.
+- Approval-related notifications.
+
+### Background Recovery
+
+- Detection of stale running simulations.
+- Row-lock-aware recovery.
+- Concurrent recovery protection.
+- Recovery audit records.
+- Independent worker process.

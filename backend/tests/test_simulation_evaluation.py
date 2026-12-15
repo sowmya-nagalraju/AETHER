@@ -252,6 +252,7 @@ def test_evaluation_handles_zero_required_demand(
 
     output["total_allocated_water"] = "0"
     output["total_unmet_demand"] = "0"
+    output["allocations"] = []
 
     for destination in output["destinations"]:
         destination["required_water"] = "0"
@@ -287,3 +288,165 @@ def test_evaluation_handles_zero_constraints(
     assert metrics.constraints_passed == 0
     assert metrics.constraints_total == 0
     assert metrics.constraint_compliance_rate is None
+
+
+def test_evaluation_rejects_unknown_allocation_reservoir(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    output["allocations"][0]["source_entity_id"] = 999999
+
+    with pytest.raises(ValueError, match="unknown reservoir"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_unknown_allocation_destination(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    output["allocations"][0]["target_entity_id"] = 999999
+
+    with pytest.raises(ValueError, match="unknown demand destination"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_missing_supply_connection(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    allocation = output["allocations"][0]
+
+    input_snapshot["connections"] = [
+        connection
+        for connection in input_snapshot["connections"]
+        if not (
+            connection["source_entity_id"]
+            == allocation["source_entity_id"]
+            and connection["target_entity_id"]
+            == allocation["target_entity_id"]
+        )
+    ]
+
+    with pytest.raises(ValueError, match="missing supply connection"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_duplicate_allocation_records(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    output["allocations"].append(
+        deepcopy(output["allocations"][0])
+    )
+
+    with pytest.raises(ValueError, match="duplicate allocation records"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_allocation_exceeding_reservoir_supply(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    allocation = output["allocations"][0]
+    destination = next(
+        item
+        for item in output["destinations"]
+        if item["entity_id"] == allocation["target_entity_id"]
+    )
+
+    allocation["allocated_water"] = "100001"
+    destination["allocated_water"] = "100001"
+    destination["unmet_demand"] = str(
+        Decimal(destination["required_water"]) - Decimal("100001")
+    )
+
+    output["total_allocated_water"] = "100001"
+    output["total_unmet_demand"] = str(
+        Decimal(output["total_unmet_demand"]) - Decimal("1")
+    )
+
+    with pytest.raises(ValueError, match="exceed available supply"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_allocation_exceeding_connection_capacity(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    allocation = output["allocations"][0]
+
+    connection = next(
+        item
+        for item in input_snapshot["connections"]
+        if (
+            item["source_entity_id"] == allocation["source_entity_id"]
+            and item["target_entity_id"] == allocation["target_entity_id"]
+        )
+    )
+
+    connection["capacity"] = "99999"
+
+    with pytest.raises(ValueError, match="exceeds connection capacity"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_destination_allocation_mismatch(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    output["allocations"][0]["allocated_water"] = str(
+        Decimal(output["allocations"][0]["allocated_water"]) - Decimal("1")
+    )
+
+    with pytest.raises(ValueError, match="do not reconcile with destination"):
+        evaluate_water_allocation(input_snapshot, output)
+
+
+def test_evaluation_rejects_zero_allocation_records(
+    authenticated_client,
+    db_session,
+):
+    input_snapshot, output = build_evaluation_data(
+        authenticated_client,
+        db_session,
+    )
+
+    output["allocations"][0]["allocated_water"] = "0"
+
+    with pytest.raises(ValueError, match="greater than zero"):
+        evaluate_water_allocation(input_snapshot, output)

@@ -3,6 +3,7 @@
 .env
 .env.*
 !.env.example
+!backend/.env.docker.example
 
 # Node.js
 node_modules/

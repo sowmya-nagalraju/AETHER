@@ -536,3 +536,63 @@ def test_reject_update_of_relationship_from_old_version(
 
     assert response.status_code == 409
     assert "latest environment version" in response.json()["detail"]
+
+
+def test_reject_relationship_creation_in_old_environment_version(
+    authenticated_client,
+    db_session,
+):
+    workspace_id = create_test_workspace(authenticated_client)
+    environment_id = create_test_environment(
+        authenticated_client,
+        workspace_id,
+    )
+
+    versions = authenticated_client.get(
+        f"/api/environments/{environment_id}/versions"
+    ).json()
+
+    old_version_id = versions[0]["id"]
+
+    source_id = create_test_entity(
+        db_session,
+        old_version_id,
+        "Reservoir Version 1",
+    )
+    target_id = create_test_entity(
+        db_session,
+        old_version_id,
+        "Zone Version 1",
+    )
+
+    environment_update = authenticated_client.patch(
+        f"/api/environments/{environment_id}",
+        json={"description": "Create a newer environment version."},
+    )
+
+    assert environment_update.status_code == 200
+
+    response = create_test_relationship(
+        authenticated_client,
+        source_id,
+        target_id,
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Relationships can only be created in the latest environment version."
+    )
+
+    from sqlalchemy import select
+    from app.models.environment_relationship import EnvironmentRelationship
+
+    relationships = list(
+        db_session.scalars(
+            select(EnvironmentRelationship).where(
+                EnvironmentRelationship.source_entity_id == source_id,
+                EnvironmentRelationship.target_entity_id == target_id,
+            )
+        ).all()
+    )
+
+    assert relationships == []

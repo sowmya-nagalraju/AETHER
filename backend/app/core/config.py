@@ -1,7 +1,8 @@
+
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +29,22 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAMESITE: Literal["lax", "strict"] = "lax"
 
     TRUSTED_ORIGINS: str = "http://localhost:5173"
+
+    SIMULATION_RECOVERY_POLL_INTERVAL_SECONDS: int = Field(
+        default=60,
+        gt=0,
+        le=3600,
+    )
+    SIMULATION_RECOVERY_STALE_AFTER_MINUTES: int = Field(
+        default=15,
+        gt=0,
+        le=10080,
+    )
+    SIMULATION_RECOVERY_BATCH_SIZE: int = Field(
+        default=100,
+        gt=0,
+        le=10000,
+    )
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

@@ -5,7 +5,8 @@ from app.models.team_member import TeamMember
 from app.models.user import User
 from app.models.workspace import Workspace
 from tests.test_simulation_snapshot_builder import create_simulation_world
-
+from sqlalchemy import func, select
+from datetime import timedelta
 
 def create_test_experiment(
     client,
@@ -2194,3 +2195,489 @@ def test_replay_rejects_proposal_strategy_key_mismatch(
     assert response.json()["detail"] == (
         "The original simulation engine version is unavailable."
     )
+
+
+def test_recover_stale_simulation_runs_respects_batch_size_and_records_audit(
+    authenticated_client,
+    db_session,
+):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.models.audit_log import AuditLog
+    from app.models.simulation_run import SimulationRun
+    from app.services.experiment_service import (
+        SIMULATION_RUN_INTERRUPTED_MESSAGE,
+        recover_stale_simulation_runs,
+    )
+
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+
+    run_ids = []
+
+    for _ in range(2):
+        response = authenticated_client.post(
+            f"/api/experiments/{experiment_id}/runs",
+            json={"strategy_proposal_id": proposal["id"]},
+        )
+        assert response.status_code == 201, response.text
+        run_ids.append(response.json()["id"])
+
+    stale_started_at = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    runs = db_session.scalars(
+        select(SimulationRun).where(
+            SimulationRun.id.in_(run_ids)
+        )
+    ).all()
+
+    for run in runs:
+        run.status = "running"
+        run.started_at = stale_started_at
+        run.completed_at = None
+        run.output = None
+        run.error_message = None
+
+    db_session.commit()
+
+    first_recovery_count = recover_stale_simulation_runs(
+        db_session,
+        stale_after=timedelta(minutes=15),
+        batch_size=1,
+    )
+
+    assert first_recovery_count == 1
+
+    db_session.expire_all()
+
+    recovered_runs = db_session.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.id.in_(run_ids))
+        .order_by(SimulationRun.run_number.asc())
+    ).all()
+
+    failed_runs = [
+        run for run in recovered_runs
+        if run.status == "failed"
+    ]
+    running_runs = [
+        run for run in recovered_runs
+        if run.status == "running"
+    ]
+
+    assert len(failed_runs) == 1
+    assert len(running_runs) == 1
+
+    recovered_run = failed_runs[0]
+
+    assert recovered_run.error_message == SIMULATION_RUN_INTERRUPTED_MESSAGE
+    assert recovered_run.completed_at is not None
+
+    audit_events = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.action == "simulation_run.recovered",
+            AuditLog.resource_type == "SimulationRun",
+            AuditLog.resource_id == recovered_run.id,
+        )
+    ).all()
+
+    assert len(audit_events) == 1
+    assert audit_events[0].actor_id is None
+    assert audit_events[0].workspace_id is not None
+    assert db_session.get(
+        Workspace,
+        audit_events[0].workspace_id,
+    ) is not None
+
+    assert audit_events[0].event_metadata["recovery_reason"] == (
+        "execution_lock_released"
+    )
+
+    second_recovery_count = recover_stale_simulation_runs(
+        db_session,
+        stale_after=timedelta(minutes=15),
+        batch_size=1,
+    )
+
+    assert second_recovery_count == 1
+
+    db_session.expire_all()
+
+    final_runs = db_session.scalars(
+        select(SimulationRun).where(
+            SimulationRun.id.in_(run_ids)
+        )
+    ).all()
+
+    assert all(run.status == "failed" for run in final_runs)
+
+    total_recovery_events = db_session.scalar(
+        select(func.count(AuditLog.id)).where(
+            AuditLog.action == "simulation_run.recovered",
+            AuditLog.resource_type == "SimulationRun",
+            AuditLog.resource_id.in_(run_ids),
+        )
+    )
+
+    assert total_recovery_events == 2
+
+
+def test_recover_stale_simulation_runs_does_not_recover_fresh_runs(
+    authenticated_client,
+    db_session,
+):
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from app.models.simulation_run import SimulationRun
+    from app.services.experiment_service import recover_stale_simulation_runs
+
+    world = create_simulation_world(
+        authenticated_client,
+        db_session,
+    )
+    experiment_response = create_test_experiment(
+        authenticated_client,
+        world["version_id"],
+    )
+    experiment_id = experiment_response.json()["id"]
+
+    proposal = create_approved_proposal(
+        authenticated_client,
+        experiment_id,
+    )
+
+    response = authenticated_client.post(
+        f"/api/experiments/{experiment_id}/runs",
+        json={"strategy_proposal_id": proposal["id"]},
+    )
+    assert response.status_code == 201, response.text
+
+    run_id = response.json()["id"]
+
+    run = db_session.get(SimulationRun, run_id)
+    run.status = "running"
+    run.started_at = datetime.now(timezone.utc) - timedelta(minutes=2)
+    run.completed_at = None
+    run.output = None
+    run.error_message = None
+    db_session.commit()
+
+    recovered_count = recover_stale_simulation_runs(
+        db_session,
+        stale_after=timedelta(minutes=15),
+    )
+
+    assert recovered_count == 0
+
+    db_session.expire_all()
+
+    saved_run = db_session.scalar(
+        select(SimulationRun).where(SimulationRun.id == run_id)
+    )
+
+    assert saved_run.status == "running"
+    assert saved_run.completed_at is None
+
+
+@pytest.mark.parametrize(
+    ("stale_after", "batch_size"),
+    [
+        (timedelta(seconds=0), 10),
+        (timedelta(seconds=-1), 10),
+        (timedelta(minutes=15), 0),
+        (timedelta(minutes=15), -1),
+    ],
+)
+def test_recover_stale_simulation_runs_rejects_invalid_arguments(
+    db_session,
+    stale_after,
+    batch_size,
+):
+    from datetime import timedelta
+
+    from app.services.experiment_service import recover_stale_simulation_runs
+
+    with pytest.raises(ValueError):
+        recover_stale_simulation_runs(
+            db_session,
+            stale_after=stale_after,
+            batch_size=batch_size,
+        )
+
+
+def test_recovery_skips_locked_simulation_and_recovers_after_lock_release(
+    test_engine,
+):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    from sqlalchemy import delete, select
+    from sqlalchemy.orm import Session
+
+    from app.models.audit_log import AuditLog
+    from app.models.environment import Environment
+    from app.models.environment_version import EnvironmentVersion
+    from app.models.experiment import Experiment
+    from app.models.simulation_run import SimulationRun
+    from app.models.user import User
+    from app.models.workspace import Workspace
+    from app.services.experiment_service import (
+        SIMULATION_RUN_INTERRUPTED_MESSAGE,
+        recover_stale_simulation_runs,
+    )
+
+    if test_engine.dialect.name != "postgresql":
+        pytest.skip("This concurrency test requires PostgreSQL.")
+
+    setup_session = Session(test_engine)
+
+    lock_session = None
+    recovery_connection = None
+    recovery_session = None
+    outer_transaction = None
+
+    user_id = None
+    workspace_id = None
+    environment_id = None
+    version_id = None
+    experiment_id = None
+    run_id = None
+
+    try:
+        # -------------------------------------------------
+        # Create independently committed test records.
+        # -------------------------------------------------
+
+        unique_id = uuid4().hex
+
+        user = User(
+            email=f"recovery-concurrency-{unique_id}@example.com",
+            password_hash="test-password-hash",
+            full_name="Recovery Concurrency Test",
+        )
+        setup_session.add(user)
+        setup_session.flush()
+
+        workspace = Workspace(
+            owner_id=user.id,
+            name=f"Recovery Concurrency Workspace {unique_id}",
+        )
+        setup_session.add(workspace)
+        setup_session.flush()
+
+        environment = Environment(
+            workspace_id=workspace.id,
+            name=f"Recovery Concurrency Environment {unique_id}",
+        )
+        setup_session.add(environment)
+        setup_session.flush()
+
+        version = EnvironmentVersion(
+            environment_id=environment.id,
+            version_number=1,
+            name="Recovery Concurrency Version",
+            configuration={},
+        )
+        setup_session.add(version)
+        setup_session.flush()
+
+        experiment = Experiment(
+            environment_version_id=version.id,
+            name="Recovery Concurrency Experiment",
+            description="Testing independent database locks.",
+        )
+        setup_session.add(experiment)
+        setup_session.flush()
+
+        run = SimulationRun(
+            experiment_id=experiment.id,
+            strategy_proposal_id=None,
+            run_number=1,
+            strategy_name="Priority-first greedy",
+            status="running",
+            simulation_horizon_hours=24,
+            engine_version="water-allocation-greedy-v1",
+            input_snapshot={},
+            started_at=(
+                datetime.now(timezone.utc) - timedelta(hours=1)
+            ),
+        )
+        setup_session.add(run)
+        setup_session.commit()
+
+        user_id = user.id
+        workspace_id = workspace.id
+        environment_id = environment.id
+        version_id = version.id
+        experiment_id = experiment.id
+        run_id = run.id
+
+        # -------------------------------------------------
+        # Session 1 acquires and holds the execution lock.
+        # -------------------------------------------------
+
+        lock_session = Session(test_engine)
+
+        locked_run = lock_session.scalar(
+            select(SimulationRun)
+            .where(SimulationRun.id == run_id)
+            .with_for_update()
+        )
+
+        assert locked_run is not None
+        assert locked_run.status == "running"
+
+        # -------------------------------------------------
+        # Session 2 independently attempts recovery.
+        # -------------------------------------------------
+
+        recovery_connection = test_engine.connect()
+        outer_transaction = recovery_connection.begin()
+
+        recovery_session = Session(
+            bind=recovery_connection,
+            join_transaction_mode="create_savepoint",
+            autoflush=False,
+            expire_on_commit=False,
+        )
+
+        first_recovery_count = recover_stale_simulation_runs(
+            recovery_session,
+            stale_after=timedelta(minutes=15),
+            batch_size=100,
+        )
+
+        # SKIP LOCKED must prevent recovery from changing
+        # a simulation whose execution lock is still held.
+        assert first_recovery_count == 0
+
+        saved_run = recovery_session.scalar(
+            select(SimulationRun).where(
+                SimulationRun.id == run_id
+            )
+        )
+
+        assert saved_run is not None
+        assert saved_run.status == "running"
+
+        # -------------------------------------------------
+        # Release the execution lock.
+        # -------------------------------------------------
+
+        lock_session.rollback()
+
+        # -------------------------------------------------
+        # Recovery must now acquire and recover the run.
+        # -------------------------------------------------
+
+        second_recovery_count = recover_stale_simulation_runs(
+            recovery_session,
+            stale_after=timedelta(minutes=15),
+            batch_size=100,
+        )
+
+        assert second_recovery_count == 1
+
+        recovered_run = recovery_session.scalar(
+            select(SimulationRun).where(
+                SimulationRun.id == run_id
+            )
+        )
+
+        assert recovered_run is not None
+        assert recovered_run.status == "failed"
+        assert (
+            recovered_run.error_message
+            == SIMULATION_RUN_INTERRUPTED_MESSAGE
+        )
+        assert recovered_run.completed_at is not None
+
+        # -------------------------------------------------
+        # Verify the recovery audit event.
+        # -------------------------------------------------
+
+        audit_event = recovery_session.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "simulation_run.recovered",
+                AuditLog.resource_type == "SimulationRun",
+                AuditLog.resource_id == run_id,
+            )
+        )
+
+        assert audit_event is not None
+        assert audit_event.workspace_id == workspace_id
+        assert audit_event.actor_id is None
+        assert (
+            audit_event.event_metadata["recovery_reason"]
+            == "execution_lock_released"
+        )
+
+    finally:
+        # Release both independent database sessions safely.
+        if lock_session is not None:
+            lock_session.rollback()
+            lock_session.close()
+
+        if recovery_session is not None:
+            recovery_session.rollback()
+            recovery_session.close()
+
+        if outer_transaction is not None:
+            outer_transaction.rollback()
+
+        if recovery_connection is not None:
+            recovery_connection.close()
+
+        setup_session.rollback()
+        setup_session.close()
+
+        # Remove independently committed test records.
+        # Recovery audit records are rolled back above.
+        if run_id is not None:
+            with test_engine.begin() as connection:
+                connection.execute(
+                    delete(SimulationRun).where(
+                        SimulationRun.id == run_id
+                    )
+                )
+                connection.execute(
+                    delete(Experiment).where(
+                        Experiment.id == experiment_id
+                    )
+                )
+                connection.execute(
+                    delete(EnvironmentVersion).where(
+                        EnvironmentVersion.id == version_id
+                    )
+                )
+                connection.execute(
+                    delete(Environment).where(
+                        Environment.id == environment_id
+                    )
+                )
+                connection.execute(
+                    delete(Workspace).where(
+                        Workspace.id == workspace_id
+                    )
+                )
+                connection.execute(
+                    delete(User).where(
+                        User.id == user_id
+                    )
+                )

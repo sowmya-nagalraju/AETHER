@@ -1,18 +1,19 @@
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 from copy import deepcopy
 
-from app.models.environment_resource import EnvironmentResource
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from app.models.environment import Environment
-from app.services.workspace_access_service import workspace_access_condition
 from app.models.environment_entity import EnvironmentEntity
 from app.models.environment_relationship import EnvironmentRelationship
+from app.models.environment_resource import EnvironmentResource
 from app.models.environment_version import EnvironmentVersion
 from app.models.workspace import Workspace
 from app.schemas.environment_relationship import (
     EnvironmentRelationshipCreate,
 )
+from app.services.workspace_access_service import workspace_access_condition
 
 
 def create_environment_relationship(
@@ -69,6 +70,36 @@ def create_environment_relationship(
     ):
         raise ValueError(
             "Both entities must belong to the same environment version."
+        )
+
+    # Lock the parent environment before checking the latest version.
+    environment = db.scalar(
+        select(Environment)
+        .join(
+            EnvironmentVersion,
+            EnvironmentVersion.environment_id == Environment.id,
+        )
+        .where(
+            EnvironmentVersion.id == source_entity.environment_version_id,
+        )
+        .with_for_update()
+    )
+
+    if environment is None:
+        return None
+
+    latest_version_id = db.scalar(
+        select(EnvironmentVersion.id)
+        .where(
+            EnvironmentVersion.environment_id == environment.id,
+        )
+        .order_by(EnvironmentVersion.version_number.desc())
+        .limit(1)
+    )
+
+    if latest_version_id != source_entity.environment_version_id:
+        raise ValueError(
+            "Relationships can only be created in the latest environment version."
         )
 
     duplicate = db.scalar(
@@ -181,12 +212,14 @@ def get_environment_relationship(
 
     return db.scalar(statement)
 
+
 def update_environment_relationship(
     db: Session,
     owner_id: int,
     relationship_id: int,
     relationship_data,
 ) -> EnvironmentRelationship | None:
+
     relationship_statement = (
         select(EnvironmentRelationship)
         .join(
@@ -209,7 +242,7 @@ def update_environment_relationship(
         )
         .where(
             EnvironmentRelationship.id == relationship_id,
-           workspace_access_condition(owner_id),
+            workspace_access_condition(owner_id),
             Workspace.is_archived.is_(False),
             Environment.is_archived.is_(False),
         )
