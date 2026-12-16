@@ -15,6 +15,8 @@ from app.models.team_invitation import TeamInvitation
 from app.models.team_member import TeamMember
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.models.agent_execution import AgentExecution
+from app.models.agent_execution_stage import AgentExecutionStage
 
 __all__ = [
     "AuditLog",
@@ -34,4 +36,6 @@ __all__ = [
     "TeamMember",
     "User",
     "Workspace",
+    "AgentExecution",
+    "AgentExecutionStage",
 ]

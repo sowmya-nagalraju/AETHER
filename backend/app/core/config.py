@@ -46,6 +46,22 @@ class Settings(BaseSettings):
         le=10000,
     )
 
+    AGENT_ORCHESTRATION_POLL_INTERVAL_SECONDS: int = Field(
+        default=5,
+        gt=0,
+        le=3600,
+    )
+    AGENT_ORCHESTRATION_STALE_AFTER_MINUTES: int = Field(
+        default=15,
+        gt=0,
+        le=10080,
+    )
+    AGENT_ORCHESTRATION_BATCH_SIZE: int = Field(
+        default=10,
+        gt=0,
+        le=1000,
+    )
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
