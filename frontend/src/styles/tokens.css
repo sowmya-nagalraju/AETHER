@@ -80,3 +80,32 @@
   --transition-fast: 150ms ease;
   --transition-normal: 220ms ease;
 }
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-teal-dark: #5eead4;
+
+  --color-background: #0b1220;
+  --color-surface: #111c2e;
+  --color-surface-muted: #172438;
+  --color-surface-hover: #223149;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #a5b4c7;
+  --color-text-muted: #8292a8;
+  --color-text-inverse: #ffffff;
+
+  --color-border: #29384d;
+  --color-border-strong: #3b4c63;
+
+  --color-teal-light: #123c3b;
+
+  --color-success-bg: #123b2c;
+  --color-warning-bg: #493718;
+  --color-error-bg: #471f27;
+  --color-info-bg: #1d3555;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}

@@ -2,6 +2,8 @@
 import { apiRequest } from './client'
 
 import type {
+  AgentExecution,
+  AgentExecutionCreateRequest,
   AgentRunRequest,
   ObserverReport,
   ResearchReport,
@@ -44,5 +46,37 @@ export function runStrategist(
       method: 'POST',
       body: data,
     },
+  )
+}
+
+export function createAgentExecution(
+  data: AgentExecutionCreateRequest,
+): Promise<AgentExecution> {
+  return apiRequest<AgentExecution>('/api/agent-executions', {
+    method: 'POST',
+    body: data,
+  })
+}
+
+export function getAgentExecutions(
+  workspaceId: number,
+  offset = 0,
+  limit = 20,
+): Promise<AgentExecution[]> {
+  const query = new URLSearchParams({
+    offset: String(offset),
+    limit: String(limit),
+  })
+
+  return apiRequest<AgentExecution[]>(
+    `/api/workspaces/${workspaceId}/agent-executions?${query.toString()}`,
+  )
+}
+
+export function getAgentExecution(
+  executionId: number,
+): Promise<AgentExecution> {
+  return apiRequest<AgentExecution>(
+    `/api/agent-executions/${executionId}`,
   )
 }

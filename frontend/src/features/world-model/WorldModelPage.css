@@ -510,3 +510,51 @@
     padding: 19px;
   }
 }
+
+/* =========================================
+   DARK THEME WORLD MODEL OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .version-current {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .version-readonly {
+  color: #fcd34d;
+  background: #493718;
+}
+
+:root[data-theme='dark'] .world-model-page .message-error {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .world-model-page .message-success {
+  border-color: #236b50;
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .world-model-readonly-notice {
+  border-color: #80602b;
+  color: #fcd34d;
+  background: #493718;
+}
+
+:root[data-theme='dark'] .world-model-entity:hover,
+:root[data-theme='dark'] .world-model-entity-selected {
+  border-color: var(--color-teal);
+  background: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .world-model-entity-icon {
+  background: var(--color-teal-light, #123c3b);
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .relationship-type {
+  background: var(--color-teal-light);
+  color: #5eead4;
+}

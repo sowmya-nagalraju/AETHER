@@ -99,3 +99,55 @@ export interface StrategistReport {
 export interface AgentRunRequest {
   simulation_horizon_hours: number
 }
+
+export type AgentExecutionStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+
+export type AgentExecutionStageName =
+  | 'observer'
+  | 'research'
+  | 'strategist'
+
+export type AgentExecutionStageStatus =
+  | 'pending'
+  | 'running'
+  | 'completed'
+  | 'failed'
+
+export interface AgentExecutionStage {
+  id: number
+  execution_id: number
+  stage_name: AgentExecutionStageName
+  stage_order: number
+  status: AgentExecutionStageStatus
+  output: Record<string, unknown> | null
+  error_message: string | null
+  started_at: string | null
+  completed_at: string | null
+  created_at: string
+}
+
+export interface AgentExecution {
+  id: number
+  workspace_id: number
+  environment_version_id: number
+  requested_by_id: number
+  simulation_horizon_hours: number
+  status: AgentExecutionStatus
+  error_message: string | null
+  queued_at: string
+  started_at: string | null
+  completed_at: string | null
+  imported_into_experiment_id: number | null
+  imported_by_user_id: number | null
+  imported_at: string | null
+  stages: AgentExecutionStage[]
+}
+
+export interface AgentExecutionCreateRequest {
+  environment_version_id: number
+  simulation_horizon_hours: number
+}

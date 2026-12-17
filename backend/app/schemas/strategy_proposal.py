@@ -13,6 +13,10 @@ class StrategyProposalGenerate(BaseModel):
         le=168,
     )
 
+class StrategyProposalImportFromExecution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agent_execution_id: int = Field(gt=0)
 
 class StrategyProposalResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

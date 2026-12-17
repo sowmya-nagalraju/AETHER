@@ -349,3 +349,24 @@
     min-height: 85px;
   }
 }
+
+/* =========================================
+   DARK THEME SIMULATION OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .simulation-error {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .simulation-result-status,
+:root[data-theme='dark'] .constraint-passed {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .constraint-failed {
+  color: #fca5a5;
+  background: #471f27;
+}

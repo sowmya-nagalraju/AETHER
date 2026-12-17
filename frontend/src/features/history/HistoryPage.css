@@ -365,3 +365,37 @@
     width: 100%;
   }
 }
+
+/* =========================================
+   DARK THEME HISTORY OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .history-status-completed {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .history-status-failed {
+  color: #fca5a5;
+  background: #471f27;
+}
+
+:root[data-theme='dark'] .history-status-running {
+  color: #93c5fd;
+  background: #1d3555;
+}
+
+:root[data-theme='dark'] .history-status-pending {
+  color: #fcd34d;
+  background: #493718;
+}
+
+:root[data-theme='dark'] .history-message-error h3 {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .history-partial-warning {
+  color: #fcd34d;
+  background: #493718;
+  border-color: #80602b;
+}

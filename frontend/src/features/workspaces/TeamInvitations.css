@@ -244,3 +244,61 @@
     width: 100%;
   }
 }
+
+/* =========================================
+   DARK THEME TEAM INVITATION OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .team-invitation-form input,
+:root[data-theme='dark'] .team-created-token code {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+  background: var(--color-background);
+}
+
+:root[data-theme='dark'] .team-revoke-button {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .team-revoke-button:hover {
+  border-color: #f87171;
+}
+
+:root[data-theme='dark'] .team-invitation-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .team-invitation-success {
+  color: #6ee7b7;
+}
+
+/* =========================================
+   DARK THEME TEAM INVITATION OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .team-invitation-form input,
+:root[data-theme='dark'] .team-created-token code {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+  background: var(--color-background);
+}
+
+:root[data-theme='dark'] .team-revoke-button {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .team-revoke-button:hover {
+  border-color: #f87171;
+}
+
+:root[data-theme='dark'] .team-invitation-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .team-invitation-success {
+  color: #6ee7b7;
+}

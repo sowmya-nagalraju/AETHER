@@ -506,3 +506,92 @@
     flex-direction: column;
   }
 }
+
+/* =========================================
+   DARK THEME ENVIRONMENTS OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .environments-toolbar h2,
+:root[data-theme='dark'] .environment-context-copy strong,
+:root[data-theme='dark'] .environment-list-heading h3,
+:root[data-theme='dark'] .environment-history-heading h4,
+:root[data-theme='dark'] .environment-card h3,
+:root[data-theme='dark'] .environment-details-panel > h3,
+:root[data-theme='dark'] .environment-version-copy strong,
+:root[data-theme='dark'] .environment-details-empty h3,
+:root[data-theme='dark'] .environment-archived-card h4 {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .environments-toolbar p,
+:root[data-theme='dark'] .environment-context-copy > span:last-child,
+:root[data-theme='dark'] .environment-list-heading p,
+:root[data-theme='dark'] .environment-history-heading p,
+:root[data-theme='dark'] .environment-list-heading > span,
+:root[data-theme='dark'] .environment-history-heading > span,
+:root[data-theme='dark'] .environment-card > p,
+:root[data-theme='dark'] .environment-card-meta,
+:root[data-theme='dark'] .environment-detail-description,
+:root[data-theme='dark'] .environment-version-copy span,
+:root[data-theme='dark'] .environment-version-copy time,
+:root[data-theme='dark'] .environment-history-empty,
+:root[data-theme='dark'] .environment-details-empty p,
+:root[data-theme='dark'] .environment-json-help,
+:root[data-theme='dark'] .environment-archived-card p,
+:root[data-theme='dark'] .environment-archived-card span,
+:root[data-theme='dark'] .environment-archive-empty {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .environment-context,
+:root[data-theme='dark'] .environment-card,
+:root[data-theme='dark'] .environment-details-panel,
+:root[data-theme='dark'] .environment-archived-card {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+:root[data-theme='dark'] .environment-workspace-select label,
+:root[data-theme='dark'] .environment-modal form > label,
+:root[data-theme='dark'] .environment-json-heading label {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .environment-workspace-select select,
+:root[data-theme='dark'] .environment-modal input,
+:root[data-theme='dark'] .environment-modal textarea {
+  border-color: var(--color-border-strong);
+  background: var(--color-background);
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .environment-card-icon,
+:root[data-theme='dark'] .environment-empty-symbol,
+:root[data-theme='dark'] .environment-version-marker {
+  background: var(--color-teal-light);
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .environment-card-actions {
+  border-top-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .environment-version-list li {
+  border-bottom-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .environment-archive-section {
+  border-top-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .environment-modal form > label span,
+:root[data-theme='dark'] .environment-json-heading > span {
+  color: var(--color-text-muted);
+}
+
+/* Keep the JSON editor intentionally dark in both themes. */
+:root[data-theme='dark'] .environment-modal .environment-json-editor {
+  background: #101b2d;
+  border-color: #34465d;
+  color: #d6e6f5;
+}

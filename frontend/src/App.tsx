@@ -9,6 +9,12 @@ import type {
   Environment,
   EnvironmentVersion,
 } from './types/environment'
+import SettingsPage from './features/settings/SettingsPage'
+import {
+  readSettingsPreferences,
+  saveSettingsPreferences,
+} from './features/settings/settingsPreferences'
+import type { SettingsPreferences } from './features/settings/settingsPreferences'
 import type { AuditEvent } from './types/audit'
 import type { Workspace } from './types/workspace'
 import type { Environment as EnvironmentRecord } from './types/environment'
@@ -119,6 +125,9 @@ function Dashboard() {
   const { user, logout } = useAuth()
 
   const [activeSection, setActiveSection] = useState<Section>('Overview')
+  const [preferences, setPreferences] = useState<SettingsPreferences>(
+  readSettingsPreferences,
+)
   const [requestedExperimentId, setRequestedExperimentId] =
     useState<number | null>(null)
   const [requestedRunId, setRequestedRunId] =
@@ -136,7 +145,37 @@ function Dashboard() {
     useState<DashboardData>(emptyDashboardData)
   const [dashboardLoading, setDashboardLoading] = useState(true)
   const [dashboardError, setDashboardError] = useState('')
+useEffect(() => {
+  saveSettingsPreferences(preferences)
+}, [preferences])
 
+useEffect(() => {
+  const root = document.documentElement
+  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+
+  function applyTheme() {
+    const theme =
+      preferences.theme === 'system'
+        ? mediaQuery.matches
+          ? 'dark'
+          : 'light'
+        : preferences.theme
+
+    root.dataset.theme = theme
+  }
+
+  applyTheme()
+
+  if (preferences.theme === 'system') {
+    mediaQuery.addEventListener('change', applyTheme)
+
+    return () => {
+      mediaQuery.removeEventListener('change', applyTheme)
+    }
+  }
+
+  return undefined
+}, [preferences.theme])
   useEffect(() => {
     let cancelled = false
 
@@ -437,7 +476,7 @@ function Dashboard() {
               <Icon name="search" />
             </button>
 
-            <NotificationCenter />
+            {preferences.showNotifications && <NotificationCenter />}
 
             <button
               type="button"
@@ -624,6 +663,11 @@ function Dashboard() {
                 selectSection('Experiments')
               }}
             />
+            ) : activeSection === 'Settings' ? (
+  <SettingsPage
+    preferences={preferences}
+    onChange={setPreferences}
+  />
           ) : activeSection === 'Overview' ? (
             <>
               <section className="welcome-banner">

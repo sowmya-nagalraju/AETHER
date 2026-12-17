@@ -1,3 +1,4 @@
+
 import { apiRequest } from './client'
 
 import type {
@@ -21,8 +22,14 @@ export function createExperiment(
   })
 }
 
-export function getExperiments(): Promise<ExperimentResponse[]> {
-  return apiRequest<ExperimentResponse[]>('/api/experiments')
+export function getExperiments(
+  environmentVersionId?: number,
+): Promise<ExperimentResponse[]> {
+  const query = environmentVersionId === undefined
+    ? ''
+    : `?environment_version_id=${environmentVersionId}`
+
+  return apiRequest<ExperimentResponse[]>(`/api/experiments${query}`)
 }
 
 export function getExperiment(
@@ -42,6 +49,21 @@ export function generateStrategyProposals(
     {
       method: 'POST',
       body: data,
+    },
+  )
+}
+
+export function importAgentExecutionProposals(
+  experimentId: number,
+  agentExecutionId: number,
+): Promise<StrategyProposalResponse[]> {
+  return apiRequest<StrategyProposalResponse[]>(
+    `/api/experiments/${experimentId}/proposals/from-agent-execution`,
+    {
+      method: 'POST',
+      body: {
+        agent_execution_id: agentExecutionId,
+      },
     },
   )
 }

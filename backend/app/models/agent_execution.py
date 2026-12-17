@@ -86,6 +86,29 @@ class AgentExecution(Base):
         nullable=True,
     )
 
+    imported_into_experiment_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "experiments.id",
+            name="fk_agent_executions_imported_into_experiment_id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+    )
+
+    imported_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            name="fk_agent_executions_imported_by_user_id_users",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+    )
+
+    imported_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     __table_args__ = (
         CheckConstraint(
             "simulation_horizon_hours BETWEEN 1 AND 168",

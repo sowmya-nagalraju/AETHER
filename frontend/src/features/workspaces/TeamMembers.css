@@ -222,3 +222,48 @@
     padding-left: 46px;
   }
 }
+
+/* =========================================
+   DARK THEME TEAM MEMBERS OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .team-members-count,
+:root[data-theme='dark'] .team-member-avatar,
+:root[data-theme='dark'] .team-member-you {
+  color: #5eead4;
+  background: var(--color-teal-light);
+}
+
+:root[data-theme='dark'] .team-member-actions select {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+  background: var(--color-background);
+}
+
+:root[data-theme='dark'] .team-member-role-leader {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .team-member-role-member {
+  color: #cbd5e1;
+  background: #29384d;
+}
+
+:root[data-theme='dark'] .team-member-remove-button {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .team-member-remove-button:hover {
+  border-color: #f87171;
+}
+
+:root[data-theme='dark'] .team-members-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .team-members-success {
+  color: #6ee7b7;
+}

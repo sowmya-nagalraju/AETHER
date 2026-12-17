@@ -195,3 +195,24 @@
     align-items: flex-start;
   }
 }
+/* =========================================
+   DARK THEME WORKSPACE ACTIVITY OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .workspace-activity-refresh,
+:root[data-theme='dark'] .workspace-activity-load-more {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+  background: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .workspace-activity-refresh:hover,
+:root[data-theme='dark'] .workspace-activity-load-more:hover {
+  border-color: var(--color-teal);
+  color: #5eead4;
+  background: var(--color-surface-hover);
+}
+
+:root[data-theme='dark'] .workspace-activity-error {
+  color: #fca5a5;
+}

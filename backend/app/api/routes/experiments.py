@@ -11,22 +11,19 @@ from app.schemas.experiment import (
     ExperimentEvaluationResponse,
     ExperimentResponse,
     ExperimentRunCreate,
-    SimulationRunResponse,
-)
-from app.schemas.experiment import (
-    ExperimentCreate,
-    ExperimentDetailResponse,
-    ExperimentEvaluationResponse,
-    ExperimentResponse,
-    ExperimentRunCreate,
     SimulationReplayResponse,
     SimulationRunResponse,
 )
 from app.schemas.strategy_proposal import (
     StrategyProposalGenerate,
+    StrategyProposalImportFromExecution,
     StrategyProposalResponse,
 )
-from app.services import experiment_service, strategy_proposal_service
+from app.services import (
+    agent_proposal_import_service,
+    experiment_service,
+    strategy_proposal_service,
+)
 from app.simulation.snapshot_builder import SimulationSnapshotError
 
 
@@ -121,12 +118,6 @@ def read_experiment(
     response_model=SimulationRunResponse,
     status_code=status.HTTP_201_CREATED,
 )
-
-@router.post(
-    "/{experiment_id}/runs",
-    response_model=SimulationRunResponse,
-    status_code=status.HTTP_201_CREATED,
-)
 def create_experiment_run(
     experiment_id: int,
     run_data: ExperimentRunCreate,
@@ -155,7 +146,6 @@ def create_experiment_run(
         )
 
     return simulation_run
-
 
 
 @router.get(
@@ -216,6 +206,60 @@ def generate_experiment_proposals(
     "/{experiment_id}/proposals",
     response_model=list[StrategyProposalResponse],
 )
+def list_experiment_proposals(
+    experiment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    proposals = strategy_proposal_service.get_proposals(
+        db=db,
+        owner_id=current_user.id,
+        experiment_id=experiment_id,
+    )
+
+    if proposals is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Experiment not found.",
+        )
+
+    return proposals
+
+
+@router.post(
+    "/{experiment_id}/proposals/from-agent-execution",
+    response_model=list[StrategyProposalResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+def import_agent_execution_proposals(
+    experiment_id: int,
+    request_data: StrategyProposalImportFromExecution,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        proposals = (
+            agent_proposal_import_service.import_proposals_from_execution(
+                db=db,
+                owner_id=current_user.id,
+                experiment_id=experiment_id,
+                agent_execution_id=request_data.agent_execution_id,
+            )
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+    if proposals is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Experiment or agent execution not found.",
+        )
+
+    return proposals
+
 def list_experiment_proposals(
     experiment_id: int,
     db: Session = Depends(get_db),
@@ -302,6 +346,7 @@ def reject_experiment_proposal(
         )
 
     return proposal
+
 
 @router.post(
     "/{experiment_id}/runs/{run_id}/replay",

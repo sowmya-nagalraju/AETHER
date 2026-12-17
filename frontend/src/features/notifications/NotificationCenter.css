@@ -250,3 +250,75 @@
     max-height: calc(100vh - var(--header-height) - 20px);
   }
 }
+
+/* =========================================
+   DARK THEME NOTIFICATION OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .notification-trigger:hover,
+:root[data-theme='dark'] .notification-trigger[aria-expanded='true'] {
+  background: var(--color-surface-hover);
+}
+
+:root[data-theme='dark'] .notification-dropdown {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 16px 42px rgb(0 0 0 / 35%);
+}
+
+:root[data-theme='dark'] .notification-header,
+:root[data-theme='dark'] .notification-footer {
+  border-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .notification-header h3,
+:root[data-theme='dark'] .notification-item-heading strong,
+:root[data-theme='dark'] .notification-empty strong {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .notification-header p,
+:root[data-theme='dark'] .notification-item-content > p,
+:root[data-theme='dark'] .notification-empty p,
+:root[data-theme='dark'] .notification-status,
+:root[data-theme='dark'] .notification-footer {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .notification-header-actions button {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+  background: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .notification-header-actions button:hover:not(:disabled) {
+  border-color: var(--color-teal);
+  color: #5eead4;
+  background: var(--color-surface-hover);
+}
+
+:root[data-theme='dark'] .notification-item {
+  border-bottom-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .notification-item.is-unread {
+  background: #172d35;
+}
+
+:root[data-theme='dark'] .notification-type,
+:root[data-theme='dark'] .notification-mark-read {
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .notification-item-content time {
+  color: var(--color-text-muted);
+}
+
+:root[data-theme='dark'] .notification-empty-icon {
+  color: #5eead4;
+  background: var(--color-teal-light);
+}
+
+:root[data-theme='dark'] .notification-error {
+  color: #fca5a5;
+}

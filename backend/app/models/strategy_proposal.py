@@ -46,6 +46,16 @@ class StrategyProposal(Base):
         index=True,
     )
 
+    agent_execution_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "agent_executions.id",
+            name="fk_strategy_proposals_agent_execution_id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+        index=True,
+    )
+
     strategy_key: Mapped[str] = mapped_column(
         String(50),
         nullable=False,

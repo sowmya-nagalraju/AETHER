@@ -562,3 +562,70 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* =========================================
+   DARK THEME WORKSPACES OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .workspace-message-error {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .workspace-message-success {
+  border-color: #236b50;
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .workspace-empty-icon,
+:root[data-theme='dark'] .workspace-card-icon {
+  background: var(--color-teal-light);
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .workspace-active-label {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .workspace-archived-label {
+  color: #cbd5e1;
+  background: #29384d;
+}
+
+:root[data-theme='dark'] .workspace-view-button {
+  border-color: #28645f;
+  color: #99f6e4;
+  background: #123c3b;
+}
+
+:root[data-theme='dark'] .workspace-view-button:hover {
+  border-color: #398b82;
+  background: #194d49;
+}
+
+:root[data-theme='dark'] .workspace-icon-button {
+  background: var(--color-surface);
+}
+
+:root[data-theme='dark'] .workspace-archive-button {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .workspace-modal-close {
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .workspace-modal input,
+:root[data-theme='dark'] .workspace-modal textarea {
+  border-color: var(--color-border-strong);
+  background: var(--color-background);
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .workspace-form-error {
+  color: #fca5a5;
+}

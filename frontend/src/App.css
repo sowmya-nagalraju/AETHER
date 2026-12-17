@@ -1683,3 +1683,123 @@ body {
     flex-direction: column;
   }
 }
+
+/* =========================================
+   DARK THEME COMPONENT OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .metric-teal {
+  color: #5eead4;
+  background: #123c3b;
+}
+
+:root[data-theme='dark'] .metric-blue {
+  color: #93c5fd;
+  background: #1e3554;
+}
+
+:root[data-theme='dark'] .metric-violet {
+  color: #c4b5fd;
+  background: #352b50;
+}
+
+:root[data-theme='dark'] .metric-amber {
+  color: #fcd34d;
+  background: #493718;
+}
+
+:root[data-theme='dark'] .metric-label {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .empty-icon,
+:root[data-theme='dark'] .module-placeholder-icon {
+  border-color: var(--color-border);
+  background: var(--color-teal-light);
+}
+
+:root[data-theme='dark'] .step-count {
+  color: #5eead4;
+  background: var(--color-teal-light);
+}
+
+:root[data-theme='dark'] .getting-started-item {
+  border-top-color: var(--color-border);
+}
+
+:root[data-theme='dark'] .foundation-note {
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
+}
+
+:root[data-theme='dark'] .foundation-note strong {
+  color: #5eead4;
+}
+
+:root[data-theme='dark'] .secondary-button {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .account-dropdown {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+:root[data-theme='dark'] .account-dropdown-header strong,
+:root[data-theme='dark'] .account-dropdown button {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .account-dropdown-header span {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .account-dropdown button:hover {
+  background: var(--color-surface-hover);
+}
+
+:root[data-theme='dark'] .account-panel {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .account-profile-heading h2,
+:root[data-theme='dark'] .account-panel h3,
+:root[data-theme='dark'] .account-information strong,
+:root[data-theme='dark'] .account-signout strong {
+  color: var(--color-text-primary);
+}
+
+:root[data-theme='dark'] .account-profile-heading p,
+:root[data-theme='dark'] .account-information span,
+:root[data-theme='dark'] .account-signout p {
+  color: var(--color-text-secondary);
+}
+
+:root[data-theme='dark'] .account-divider {
+  background: var(--color-border);
+}
+
+
+:root[data-theme='dark'] .account-large-avatar {
+  color: #5eead4;
+  background: var(--color-teal-light);
+}
+
+/* =========================================
+   DARK THEME REMAINING APP OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .topbar {
+  border-bottom-color: var(--color-border);
+  background: rgb(11 18 32 / 94%);
+}
+
+:root[data-theme='dark'] .account-dropdown .account-dropdown-logout {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .status-indicator-muted {
+  box-shadow: 0 0 0 3px #29384d;
+}

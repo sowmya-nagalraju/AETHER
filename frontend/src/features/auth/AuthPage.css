@@ -497,3 +497,22 @@
     gap: 7px;
   }
 }
+
+/* =========================================
+   DARK THEME AUTH OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .auth-error {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .auth-error > span {
+  color: #ffffff;
+  background: #b91c1c;
+}
+
+:root[data-theme='dark'] .auth-mobile-brand .auth-brand-name {
+  color: var(--color-text-primary);
+}

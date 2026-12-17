@@ -1207,3 +1207,41 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================
+   DARK THEME STATUS OVERRIDES
+========================================= */
+
+:root[data-theme='dark'] .experiment-status-completed,
+:root[data-theme='dark'] .constraint-passed {
+  color: #6ee7b7;
+  background: #123b2c;
+}
+
+:root[data-theme='dark'] .experiment-status-running,
+:root[data-theme='dark'] .experiment-status-pending {
+  color: #fcd34d;
+  background: #493718;
+}
+
+:root[data-theme='dark'] .experiment-status-failed,
+:root[data-theme='dark'] .constraint-failed {
+  color: #fca5a5;
+  background: #471f27;
+}
+
+:root[data-theme='dark'] .experiment-inline-error {
+  color: #fca5a5;
+}
+
+:root[data-theme='dark'] .experiment-message-error {
+  border-color: #7f3038;
+  color: #fca5a5;
+  background: #351b24;
+}
+
+:root[data-theme='dark'] .experiment-message-success {
+  border-color: #236b50;
+  color: #6ee7b7;
+  background: #123b2c;
+}

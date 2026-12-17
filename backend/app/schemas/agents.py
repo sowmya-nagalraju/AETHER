@@ -54,4 +54,7 @@ class AgentExecutionResponse(BaseModel):
     queued_at: datetime
     started_at: datetime | None
     completed_at: datetime | None
+    imported_into_experiment_id: int | None
+    imported_by_user_id: int | None
+    imported_at: datetime | None
     stages: list[AgentExecutionStageResponse] = Field(default_factory=list)
