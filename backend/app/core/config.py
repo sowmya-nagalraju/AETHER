@@ -26,7 +26,7 @@ class Settings(BaseSettings):
 
     AUTH_COOKIE_NAME: str = "aether_access_token"
     AUTH_COOKIE_SECURE: bool = False
-    AUTH_COOKIE_SAMESITE: Literal["lax", "strict"] = "lax"
+    AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 
     TRUSTED_ORIGINS: str = "http://localhost:5173"
 
